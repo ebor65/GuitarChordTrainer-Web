@@ -1,0 +1,21 @@
+Title: Let It Be
+Artist: The Beatles
+Key: C
+Tuning: E A D G B E
+Capo: None
+Meter: 4/4
+BPM: 76
+Subdivision: straight
+Timing: Simplified chord-only practice arrangement
+Pattern Main: D - D U - U D U
+Chart URL: https://www.justinguitar.com/songs/the-beatles-let-it-be-chords-tabs-guitar-lesson-bs-910
+
+[Verse]
+[C] [G] [Am] [F]
+[C] [G] [F:2] [C:2] [C]
+[C] [G] [Am] [F]
+[C] [G] [F:2] [C:2] [C]
+
+[Chorus]
+[Am] [C] [F] [C]
+[C] [G] [F:2] [C:2] [C]

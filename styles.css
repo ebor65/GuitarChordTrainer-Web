@@ -263,6 +263,8 @@ progress { display: block; width: 100%; height: .55rem; accent-color: var(--acce
 .song-fragment strong { justify-self: start; color: var(--accent); padding-inline-end: .2em; }
 .song-fragment strong.active { background: var(--accent-fill); color: white; border-radius: .25rem; }
 .song-fragment span, .song-unmarked { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.song-phrase-chords { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+.song-phrase-chords .song-fragment > span { display: none; }
 .song-pattern-preview { margin-block: .5rem 0; padding-inline-start: 1.25rem; font-size: .875rem; }
 .song-beats.triplets .song-beat:nth-child(3n + 4) { margin-inline-start: .3rem; }
 @media (max-width: 540px) {

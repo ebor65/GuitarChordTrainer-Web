@@ -1,0 +1,23 @@
+Title: Stand by Me
+Artist: Ben E. King
+Key: G
+Tuning: E A D G B E
+Capo: None
+Meter: 4/4
+BPM: 92
+Subdivision: straight
+Timing: Simplified chord-only practice arrangement in G
+Pattern Main: D - D - D - D -
+Chart URL: https://www.justinguitar.com/songs/ben-e-king-stand-by-me-chords-tabs-guitar-lesson-bs-323
+
+[Intro]
+[G] [G] [Em] [Em]
+[C] [D] [G] [G]
+
+[Verse]
+[G] [G] [Em] [Em]
+[C] [D] [G] [G]
+
+[Chorus]
+[G] [G] [Em] [Em]
+[C] [D] [G] [G]
