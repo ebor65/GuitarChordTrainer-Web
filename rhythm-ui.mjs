@@ -1,3 +1,4 @@
+import { setScreenAwake } from "./screen-awake.mjs";
 import { gridOptions, meterGrid, meterKey, meters, strokeAt, strokes, presets, readPattern, resizePattern, arrangement, clampBpm, validBpm,
   RhythmTimeline, RhythmClock, RhythmAudio } from "./rhythm.mjs";
 
@@ -182,6 +183,7 @@ export function createRhythmPanel(container, options) {
     if (session) {
       const current = session;
       session = undefined;
+      setScreenAwake(current, false);
       clearInterval(current.timer);
       current.load.abort();
       current.audio?.cancel(current.context.currentTime, true);
@@ -237,6 +239,7 @@ export function createRhythmPanel(container, options) {
       const timeline = new RhythmTimeline(song, from, to, loop, countIn.checked);
       current = { demo: isDemo, timeline, load: new AbortController() };
       session = current;
+      setScreenAwake(current, true);
       playing(true);
       const context = new AudioContext({ latencyHint: "interactive" });
       current.context = context;
@@ -275,6 +278,7 @@ export function createRhythmPanel(container, options) {
     audio.cancel(now, true);
     clock.retime(now, clock.bpm, paused);
     pause.textContent = paused ? "Resume" : "Pause";
+    setScreenAwake(current, !paused);
     if (!paused) void context.resume().catch(() => {
       if (session === current) stop("Audio was interrupted.");
     });
