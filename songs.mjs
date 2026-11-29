@@ -253,17 +253,21 @@ export function createSongPractice(container, beforeStart) {
       if (row === activeRow) return;
       rows.chords[activeRow]?.classList.remove("active");
       rows.chords[activeRow]?.removeAttribute("aria-current");
-      rows.phrases[activeRow]?.classList.remove("active");
+      const previousPhrase = rows.phrases[activeRow];
       activeRow = row;
       const phrase = rows.phrases[row];
+      if (phrase !== previousPhrase) {
+        previousPhrase?.classList.remove("active");
+        phrase?.classList.add("active");
+      }
       if (phrase) {
         rows.chords[row].classList.add("active");
         rows.chords[row].setAttribute("aria-current", "true");
-        phrase.classList.add("active");
-        const bounds = phrase.getBoundingClientRect();
-        const viewport = sheet.getBoundingClientRect();
-        if (bounds.top < viewport.top || bounds.bottom > viewport.bottom) {
-          sheet.scrollTop += bounds.top - viewport.top - (sheet.clientHeight - phrase.offsetHeight) / 2;
+        if (phrase === previousPhrase) return;
+        const lineTop = phrase.getBoundingClientRect().top - sheet.getBoundingClientRect().top - sheet.clientTop;
+        const height = sheet.clientHeight;
+        if (lineTop < 0 || lineTop > height * 0.25) {
+          sheet.scrollTop += lineTop - Math.min(height * 0.12, phrase.offsetHeight);
         }
       }
     },

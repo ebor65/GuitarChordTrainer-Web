@@ -9,8 +9,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=15">
-  <script type="module" src="./app.mjs?v=15"></script>
+  <link rel="stylesheet" href="./styles.css?v=16">
+  <script type="module" src="./app.mjs?v=16"></script>
 </head>
 <body>
   <header class="masthead">
@@ -24,11 +24,12 @@
     </div>
   </header>
   <main>
-    <nav class="navigation" aria-label="Trainer">
+    <nav class="navigation trainer-navigation" aria-label="Trainer">
       <button type="button" data-view="practice" aria-controls="practice" aria-current="page">Practice</button>
       <button type="button" data-view="songs" aria-controls="songs">Songs</button>
       <button type="button" data-view="tuner" aria-controls="tuner">Tuner</button>
       <button type="button" data-view="history" aria-controls="history">History</button>
+      <button type="button" data-view="help" aria-controls="help">Help</button>
     </nav>
     <section id="practice" aria-label="Practice">
       <div class="navigation practice-navigation" role="radiogroup" aria-label="Practice mode">
@@ -215,6 +216,34 @@
         </div>
         <p class="message" id="history-message"></p>
         <ul class="history-list" id="history-list" aria-label="Completed drills"></ul>
+      </article>
+    </section>
+    <section id="help" aria-labelledby="help-heading" hidden>
+      <article class="panel song-panel help-panel">
+        <h2 id="help-heading">Help</h2>
+        <h3>Practice a song</h3>
+        <p>Open <strong>Songs</strong> and choose a chart. Use <strong>Listen</strong> to hear the arrangement or <strong>Play Along</strong> to practice. The chart follows the active line and leaves room below it for the upcoming lyrics. Open <strong>Rhythm and seek</strong> to see the strumming pattern or jump to a bar.</p>
+        <h3>Song chart format</h3>
+        <p>Choose <strong>Songs → Add song</strong>, paste a chart into <strong>Chord and lyric sheet</strong>, then select <strong>Preview</strong> and <strong>Save song</strong>. <strong>Customize copy</strong> starts with the chart of a built-in song.</p>
+        <pre aria-label="Example song chart"><code>Title: Evening Practice
+Meter: 2/4
+BPM: 89
+Subdivision: straight
+Default Chord Beats: 2
+Pattern Main: D - D U
+Default Pattern: Main
+Pattern Mode: Restart On Chord
+
+[Verse 1]
+[C]Walk with me [G]under the moon
+[F:4]Stay a little [Fm:4]longer
+[C]We'll be [Ab:1:D]home [G:1:D]by [C]dawn</code></pre>
+        <p>Put a section label on its own line and each chord immediately before the lyric where it starts. In 2/4, <code>[F:4]</code> lasts two bars and <code>[Ab:1:D]</code> plays one downstroke for one beat. <code>[C::D]</code> uses the default duration with a single downstroke.</p>
+        <p>Optional headers include <code>Artist</code>, <code>Key</code>, <code>Tuning</code>, <code>Capo</code>, and <code>Timing</code>. <code>Chart URL</code> adds a reference link to the chart.</p>
+        <details class="rhythm-disclosure song-format">
+          <summary>Meter, tempo and strumming reference</summary>
+          <p id="help-song-format" class="message"></p>
+        </details>
       </article>
     </section>
   </main>
