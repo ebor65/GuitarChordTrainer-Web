@@ -22,7 +22,12 @@ Pattern Folk: D - D U - U D U
 [G]Bring it home`,
 };
 const dreamId = "builtin-dream";
-const tripletId = "builtin-dream-triplet";
+const chartFiles = [
+  [dreamId, "dream-a-little-dream.txt"],
+  ["builtin-let-it-be", "let-it-be.txt"],
+  ["builtin-blowin-in-the-wind", "blowin-in-the-wind.txt"],
+  ["builtin-stand-by-me", "stand-by-me.txt"],
+];
 const libraryKey = "guitar-chord-trainer-song-library-v2";
 const legacyKey = "guitar-chord-trainer-song-v1";
 
@@ -37,7 +42,7 @@ export function loadLibrary() {
         ids.add(entry.id);
         return true;
       });
-      return { songs, selected: saved.selected };
+      return { songs, selected: saved.selected === "builtin-dream-triplet" ? dreamId : saved.selected };
     }
     const legacy = JSON.parse(localStorage.getItem(legacyKey));
     if (legacy) {
@@ -121,6 +126,7 @@ function renderChart(song, target, preview = false) {
     if (section.title) block.append(node("h4", section.title));
     for (const pieces of section.phrases) {
       const phrase = node("div", "", "song-phrase");
+      if (pieces.every(piece => !piece.text.trim())) phrase.classList.add("song-phrase-chords");
       for (const { text, change } of pieces) {
         if (change === undefined) {
           phrase.append(node("span", text, "song-unmarked"));
@@ -498,15 +504,25 @@ export function createSongPractice(container, beforeStart) {
   const initial = library.selected;
   showPicker();
   displaySelected(initial);
-  fetch(new URL("./assets/songs/dream-a-little-dream.txt", import.meta.url)).then(response => {
-    if (!response.ok) throw new Error("Could not load the built-in song.");
-    return response.text();
-  }).then(text => {
-    parseSongText(text);
-    builtins.push({ id: dreamId, source: text });
+  Promise.allSettled(chartFiles.map(async ([id, file]) => {
+    const response = await fetch(new URL(`./assets/songs/${file}`, import.meta.url));
+    if (!response.ok) throw new Error(`Could not load ${file}.`);
+    const source = await response.text();
+    parseSongText(source);
+    return { id, source };
+  })).then(results => {
+    for (const result of results) {
+      if (result.status === "fulfilled") builtins.push(result.value);
+      else console.warn(result.reason);
+    }
     showPicker();
-    if (initial === dreamId && countSelections === 0) displaySelected(dreamId);
+    if (countSelections === 0 && builtins.some(entry => entry.id === initial)) displaySelected(initial);
+    const text = builtins.find(entry => entry.id === dreamId)?.source;
     const example = get("example");
+    if (!text) {
+      example.title = "The built-in example could not be loaded.";
+      return;
+    }
     example.disabled = false;
     example.addEventListener("click", () => {
       if (source.value.trim() && source.value !== editing.original && source.value !== text &&
@@ -517,20 +533,7 @@ export function createSongPractice(container, beforeStart) {
       get("editor-error").textContent = "";
       source.focus();
     });
-  }).catch(error => {
-    console.warn(error);
-    get("example").title = "The built-in example could not be loaded.";
   });
-
-  fetch(new URL("./assets/songs/dream-a-little-dream-triplet.txt", import.meta.url)).then(response => {
-    if (!response.ok) throw new Error("Could not load the triplet arrangement.");
-    return response.text();
-  }).then(text => {
-    parseSongText(text);
-    builtins.push({ id: tripletId, source: text });
-    showPicker();
-    if (initial === tripletId && countSelections === 0) displaySelected(tripletId);
-  }).catch(console.warn);
 
   return controls;
 }

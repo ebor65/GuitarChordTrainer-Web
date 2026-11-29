@@ -1,0 +1,23 @@
+Title: Blowin' in the Wind
+Artist: Bob Dylan
+Key: G
+Tuning: E A D G B E
+Capo: None
+Meter: 4/4
+BPM: 88
+Subdivision: straight
+Timing: Simplified chord-only practice arrangement in G
+Pattern Main: D - D U - U D U
+Chart URL: https://richterguitar.com/blowin-in-the-wind-bob-dylan/
+
+[Verse]
+[G:2] [C:2] [D:2] [G:2]
+[G:2] [C:2] [G]
+[G:2] [C:2] [D:2] [G:2]
+[G:2] [C:2] [D]
+[G:2] [C:2] [D:2] [G:2]
+[G:2] [C:2] [G]
+
+[Refrain]
+[C:2] [D:2] [G:2] [C:2]
+[C:2] [D:2] [G]
