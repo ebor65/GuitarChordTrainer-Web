@@ -9,8 +9,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=14">
-  <script type="module" src="./app.mjs?v=14"></script>
+  <link rel="stylesheet" href="./styles.css?v=15">
+  <script type="module" src="./app.mjs?v=15"></script>
 </head>
 <body>
   <header class="masthead">
@@ -107,22 +107,36 @@
         <p id="song-status" class="message" role="status"></p>
         <div id="song-player">
           <div id="song-rhythm"></div>
-          <div class="rhythm-options">
-            <label>Seek to bar <input id="song-seek" type="number" min="1" value="1"></label>
-            <button type="button" id="song-seek-go" disabled>Go</button>
-          </div>
-          <p id="song-event" class="message" hidden></p>
-          <div class="rhythm-options">
-            <label>Named pattern <select id="song-pattern"></select></label>
-            <button type="button" id="song-song-speed">Use saved BPM</button>
-            <label>Play <select id="song-section"></select></label>
-            <label><input id="song-repeat" type="checkbox"> Repeat</label>
-          </div>
-          <div id="song-bars" class="rhythm-options" hidden>
-            <label>First bar <input id="song-first" type="number" min="1" value="1"></label>
-            <label>Last bar <input id="song-last" type="number" min="1"></label>
-          </div>
+          <details id="song-settings" class="rhythm-disclosure">
+            <summary>Playback settings</summary>
+            <div class="rhythm-options">
+              <label>Named pattern <select id="song-pattern"></select></label>
+              <button type="button" id="song-song-speed">Use saved BPM</button>
+              <label>Play <select id="song-section"></select></label>
+              <label><input id="song-repeat" type="checkbox"> Repeat</label>
+            </div>
+            <div id="song-bars" class="rhythm-options" hidden>
+              <label>First bar <input id="song-first" type="number" min="1" value="1"></label>
+              <label>Last bar <input id="song-last" type="number" min="1" value="1"></label>
+            </div>
+          </details>
           <div id="song-sheet" class="song-sheet" aria-label="Chords and lyrics" tabindex="0"></div>
+          <dialog id="song-performance" aria-labelledby="song-performance-title">
+            <div class="song-performance-header">
+              <h2 id="song-performance-title"></h2>
+              <div id="song-performance-controls"></div>
+            </div>
+            <div id="song-performance-cues"></div>
+            <div id="song-performance-chart"></div>
+            <details id="song-performance-tools" class="rhythm-disclosure">
+              <summary>Rhythm and seek</summary>
+              <div class="rhythm-options">
+                <label>Seek to bar <input id="song-seek" type="number" min="1" value="1" inputmode="numeric"></label>
+                <button type="button" id="song-seek-go" disabled>Go</button>
+              </div>
+              <p id="song-event" class="message" hidden></p>
+            </details>
+          </dialog>
         </div>
         <div id="song-editor" class="song-editor" hidden>
           <h3 id="song-editor-heading">Add song</h3>
@@ -231,7 +245,7 @@
       <label>Subdivision <select data-rhythm="subdivision"></select></label>
       <label>Pattern (D / U / X / -) <input data-rhythm="pattern" type="text" spellcheck="false"></label>
     </div>
-    <div class="rhythm-options">
+    <div class="rhythm-options rhythm-mix">
       <label><input data-rhythm="click" type="checkbox" checked> Metronome</label>
       <label>Click volume <input data-rhythm="volume" type="range" min="0" max="100" value="65"></label>
       <label><input data-rhythm="count" type="checkbox" checked> One-bar count-in</label>

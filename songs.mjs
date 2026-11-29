@@ -170,14 +170,53 @@ export function createSongPractice(container, beforeStart) {
   let activeRow = -1;
   get("format").textContent = formatGuide;
 
-  const controls = createRhythmPanel(get("rhythm"), {
+  const rhythm = get("rhythm");
+  const settings = get("settings");
+  const performance = get("performance");
+  const tools = get("performance-tools");
+  const toolbar = () => rhythm.querySelector(".rhythm-toolbar");
+  let playbackOrigin;
+
+  function openPerformance(isDemo) {
+    const actions = toolbar().querySelector(".rhythm-actions");
+    const cues = rhythm.querySelector(".rhythm-chords");
+    const status = rhythm.querySelector('[data-rhythm="status"]');
+    playbackOrigin = actions.querySelector(isDemo ? '[data-rhythm="demo"]' : '[data-rhythm="practice"]');
+    get("performance-title").textContent = song.meta.title;
+    tools.open = false;
+    get("performance-controls").append(actions);
+    get("performance-cues").append(cues, status);
+    tools.append(settings.querySelector(".song-beats"));
+    get("performance-chart").append(sheet);
+    sheet.scrollTop = 0;
+    performance.showModal();
+    actions.querySelector('[data-rhythm="stop"]').focus({ preventScroll: true });
+  }
+
+  function closePerformance() {
+    if (!playbackOrigin) return;
+    toolbar().append(get("performance-controls").firstElementChild);
+    rhythm.append(...get("performance-cues").children);
+    settings.insertBefore(tools.querySelector(".song-beats"), settings.querySelector(".rhythm-settings"));
+    settings.after(sheet);
+    performance.close();
+    playbackOrigin.focus({ preventScroll: true });
+    playbackOrigin = undefined;
+  }
+
+  const controls = createRhythmPanel(rhythm, {
     meter: song.meter, kind: song.kind, pattern: song.pattern, bpm: song.bpm, fixedMeter: true,
-    demoLabel: "Listen", practiceLabel: "Play Along", beforeStart,
+    demoLabel: "Listen", practiceLabel: "Play Along",
+    beforeStart() {
+      ++countSelections;
+      beforeStart();
+    },
     locked: [range, get("repeat"), firstBar, lastBar, patternPicker],
     custom() {
       if (!patternPicker.querySelector('[value=""]')) patternPicker.add(new Option("Custom", ""));
       patternPicker.value = "";
     },
+    onStart: openPerformance, onStop: closePerformance,
     onReady(ready) { get("seek-go").disabled = !ready; },
     read({ pattern }, preview) {
       const arranged = { ...song, pattern };
@@ -228,6 +267,12 @@ export function createSongPractice(container, beforeStart) {
         }
       }
     },
+  });
+
+  settings.append(...rhythm.querySelectorAll(".song-beats, .rhythm-settings, .rhythm-mix"));
+  performance.addEventListener("cancel", event => {
+    event.preventDefault();
+    controls.stop();
   });
 
   function displaySelected(id, saveSelection = false) {
