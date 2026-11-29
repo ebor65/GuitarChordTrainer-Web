@@ -1,3 +1,4 @@
+import { setScreenAwake } from "./screen-awake.mjs";
 import { chords, recognizeChord, concatenate } from "./music.mjs";
 import { createSongPractice } from "./songs.mjs";
 import { createStrumming } from "./rhythm-ui.mjs";
@@ -257,6 +258,7 @@ function stopSession(message = "") {
   if (!session) return;
   const current = session;
   session = undefined;
+  setScreenAwake(current, false);
   clearInterval(current.timer);
   current.stream?.getTracks().forEach((track) => track.stop());
   if (current.context?.state !== "closed") current.context?.close().catch(() => {});
@@ -293,6 +295,7 @@ function microphoneError(error) {
 }
 
 function startDrillTimer(current) {
+  setScreenAwake(current, true);
   const scored = current.mode === "drill";
   Object.assign(current, {
     pair: [...practice.pair], active: false, good: 0, bad: 0, previous: 0.001, floor: 0.001,
@@ -350,6 +353,7 @@ async function startInput(mode) {
   }
   const current = { mode, peaks: [], recent: [], nextMeter: 0 };
   session = current;
+  setScreenAwake(current, true);
   if (isTuner) tuner.connecting();
   else {
     showDrillControls();
