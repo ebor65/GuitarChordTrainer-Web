@@ -1,6 +1,7 @@
 import { chords, recognizeChord, concatenate } from "./music.mjs";
 import { createSongPractice } from "./songs.mjs";
 import { createStrumming } from "./rhythm-ui.mjs";
+import { formatGuide } from "./song-format.mjs";
 import { createTuner } from "./tuner.mjs";
 
 const duration = 60;
@@ -491,6 +492,7 @@ function stopRhythm() {
   songPractice.stop();
   strumming.stop();
 }
+element("help-song-format").textContent = formatGuide;
 const navigation = Array.from(document.querySelectorAll("[data-view]"));
 for (const button of navigation) {
   button.addEventListener("click", () => {
