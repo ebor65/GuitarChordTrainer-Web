@@ -191,6 +191,7 @@ export function createRhythmPanel(container, options) {
     playing(false);
     options.onReady?.(false);
     message.textContent = text;
+    options.onStop?.();
   }
 
   function setBpm(value) {
@@ -241,6 +242,7 @@ export function createRhythmPanel(container, options) {
       current.context = context;
       pause.disabled = true;
       message.textContent = "Starting audio…";
+      options.onStart?.(isDemo);
       await context.resume();
       if (session !== current) return;
       const synthesized = sound.value === "synthesized";
