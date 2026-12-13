@@ -462,7 +462,19 @@ export class RhythmAudio {
     const end = time + Math.max(note.muted ? Math.min(duration, 0.055) : duration, 0.025);
     const release = Math.max(time + 0.008, end - 0.025);
     const strength = (note.velocity ?? (note.accent ? 1 : 0.7)) * 0.15;
-    voice.type = note.muted ? "triangle" : note.instrument === "bass" ? "sine" : "triangle";
+    // A pure bass sine is often inaudible on phone and tablet speakers.
+    // Preserve the fundamental pitch, adding harmonics without extra voices.
+    voice.type = "triangle";
+    if (!note.muted && note.instrument === "bass") {
+      if (!this.bassWave || this.bassWaveContext !== context) {
+        this.bassWave = context.createPeriodicWave(
+          new Float32Array(7),
+          new Float32Array([0, 1, 0.65, 0.38, 0.20, 0.10, 0.05])
+        );
+        this.bassWaveContext = context;
+      }
+      voice.setPeriodicWave(this.bassWave);
+    }
     const frequency = note.muted ? 62 : 440 * 2 ** ((note.pitch - 69) / 12);
     voice.frequency.setValueAtTime(frequency, time);
     const technique = note.articulation;
