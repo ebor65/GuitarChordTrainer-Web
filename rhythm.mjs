@@ -270,9 +270,16 @@ export function guitarSamplePaths(chord, stroke) {
   return stroke === "U" ? strings.reverse() : strings;
 }
 
+// Relative amplitudes; the first harmonic retains the written MIDI pitch.
+const bassHarmonics = Object.freeze({
+  deep: [0,1,0.12,0.05],
+  electric: [0,1,0.44,0.24,0.12,0.06,0.025],
+  tablet: [0,1,0.65,0.38,0.20,0.10,0.05],
+});
 export class RhythmAudio {
-  constructor(context, synthesized = false) {
+  constructor(context, synthesized = false, bassSound = "tablet") {
     this.synthesized = synthesized;
+    this.bassSound = Object.hasOwn(bassHarmonics,bassSound) ? bassSound : "tablet";
     this.context = context;
     this.sources = new Map();
     this.buffers = new Map();
@@ -520,12 +527,9 @@ export class RhythmAudio {
     // Preserve the fundamental pitch, adding harmonics without extra voices.
     voice.type = "triangle";
     if (!note.muted && note.instrument === "bass") {
-      if (!this.bassWave || this.bassWaveContext !== context) {
-        this.bassWave = context.createPeriodicWave(
-          new Float32Array(7),
-          new Float32Array([0, 1, 0.65, 0.38, 0.20, 0.10, 0.05])
-        );
-        this.bassWaveContext = context;
+      if (!this.bassWave) {
+        const harmonics = bassHarmonics[this.bassSound];
+        this.bassWave = context.createPeriodicWave(new Float32Array(harmonics.length),new Float32Array(harmonics));
       }
       voice.setPeriodicWave(this.bassWave);
     }
