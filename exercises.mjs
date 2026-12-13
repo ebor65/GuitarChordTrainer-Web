@@ -308,8 +308,41 @@ function bassStudyDocument([id,title,key,bpm,difficulty,notes,patterns,unit]){
  return {...doc,meta:{...doc.meta,tags:["Bass",id.includes("blues")||id.includes("walk")||id.includes("shuffle")?"Blues":"Bass technique"],difficulty,notes}};
 }
 
+
+/* Duets share one tempo and meter map. Existing studies supply validated
+   parts where possible; new bass lines follow the guitar harmony. */
+function duetBass(progression,bpm,id,style="quarters"){
+ const shapes={Am:["3:0","2:2"],C:["3:3","2:5"],G:["4:3","3:5"],F:["4:1","3:3"],E:["4:0","3:2"],A:["3:0","2:2"]};
+ const events=[];
+ progression.forEach((name,b)=>{
+  const [root,fifth]=shapes[name];
+  const path=style==="rock"?[root,root,root,fifth,root,root,fifth,root]:[root,root,fifth,root];
+  const unit=4/path.length;
+  path.forEach((p,i)=>events.push("@"+(b*4+i*unit)+" "+unit+" "+p));
+ });
+ return parseTab(["Title: Bass accompaniment","BPM: "+bpm,"Meter: 4/4","Length: "+progression.length*4,"Track bass bass Bass",...events].join("\n"),id);
+}
+function duetDocument(id,title,guitar,bass,notes,difficulty="Starter"){
+ if(guitar.end!==bass.end || JSON.stringify(guitar.meters)!==JSON.stringify(bass.meters)) throw Error("Duet length or meter mismatch "+id);
+ return {...guitar,id:"builtin-"+id,meta:{title,key:guitar.meta.key,tags:["Duets","Guitar","Bass"],difficulty,notes},
+ tracks:[{...guitar.tracks[0],id:"guitar",name:"Guitar"},{...bass.tracks[0],id:"bass",name:"Bass"}]};
+}
+function makeDuets(docs){
+ const get=id=>{const doc=docs.find(d=>d.id==="builtin-"+id);if(!doc)throw Error("Missing part "+id);return doc;};
+ const acoustic=get("arpeggio-major-progression"),lead=get("blues-response"),rock=get("riff-rock");
+ return [
+  duetDocument("duet-blues-a","Guitar & bass — 12-bar blues in A",get("blues-12-a"),get("bass-walk"),"Guitar: shuffle dyads. Bass: walking quarters. Both follow A D E; repeat the final V bar into the opening. Use Solo to learn each part."),
+  duetDocument("duet-blues-e","Guitar & bass — shuffle blues in E",get("blues-12-e"),get("bass-shuffle"),"Both parts use the same 2:1 shuffle grid and E A B blues form. Practice separately before combining.", "Intermediate"),
+  duetDocument("duet-acoustic","Guitar & bass — acoustic fingerpicking",acoustic,duetBass("C G Am F C G Am F".split(" "),65,"bass-acoustic"),"Guitar: sustained fingerpicked chords. Bass: roots and fifths on quarters. Keep bass volume below the treble melody."),
+  duetDocument("duet-pentatonic","Guitar & bass — pentatonic call and response",lead,duetBass(Array(8).fill("Am"),65,"bass-pentatonic-pedal"),"Guitar plays two-bar questions and answers in A minor blues; bass holds a steady A minor root/fifth foundation.", "Intermediate"),
+  duetDocument("duet-rock","Guitar & bass — power chords and rock groove",rock,duetBass("E G A E E G A E".split(" "),78,"bass-rock-duet","rock"),"Guitar: syncopated E5 G5 A5 power chords. Bass: steady eighth notes and fifths. Keep both parts locked to the beat.")
+ ];
+}
+
 const legacyExercises = exercises.filter(item => !scaleStudies.some(study => study.id === item[0]) && !triadStudies.some(study => study.id === item[0]) && !arpStudies.some(study => study[0] === item[0]) && !bluesStudies.some(study => study[0] === item[0]) && !bassStudies.some(study => study[0] === item[0]));
-export const exerciseDocuments = legacyExercises.map(([id, title, topic, instrument, notes]) => {
+const soloExerciseDocuments = legacyExercises.map(([id, title, topic, instrument, notes]) => {
   const events = notes.split(" ").map((note, index) => "@" + index + "/2 1/2 " + note.replaceAll("+", " "));
   return parseTab(["Title: " + title, "BPM: 72", "Meter: 4/4", "Track lead " + instrument, ...events].join("\n"), "builtin-" + id);
 }).map((doc, index) => ({ ...doc, meta: { ...doc.meta, tags: [legacyExercises[index][2]], difficulty: "Starter" } })).concat(scaleStudies.map(scaleDocument),triadStudies.map(triadDocument),arpStudies.map(arpeggioDocument),bluesStudies.map(bluesRockDocument),techniqueStudies.map(techniqueDocument),bassStudies.map(bassStudyDocument));
+
+export const exerciseDocuments = [...soloExerciseDocuments,...makeDuets(soloExerciseDocuments)];
