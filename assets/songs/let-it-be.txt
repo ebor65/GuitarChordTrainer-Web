@@ -4,10 +4,10 @@ Key: C
 Tuning: E A D G B E
 Capo: None
 Meter: 4/4
-BPM: 76
-Subdivision: straight
+BPM: 72
+Subdivision: sixteenth
 Timing: Expanded chord-only practice arrangement based on supplied chart; approximate practice timing, no lyrics
-Pattern Main: D - D U - U D U
+Pattern Main: D - - - D - D U D - - - D - D U
 
 [Intro]
 [C] [G] [Am] [F] [C] [G] [F:1] [Em:1] [Dm:1] [C:1]
