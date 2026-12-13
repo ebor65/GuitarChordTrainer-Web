@@ -1,3 +1,4 @@
+import { showChord } from "./practice-chords.mjs";
 import { exerciseDocuments } from "./exercises.mjs";
 import { DocumentTimeline, appendTracks, instruments, pitchName, validateDocument } from "./music-document.mjs";
 import { barAt, readQuarterTicks, ticksPerQuarter } from "./music-time.mjs";
@@ -102,6 +103,8 @@ export function createTabTrainer(panel) {
   let playState = "stopped";
   let selectedStep = null;
   let shownBar;
+  let seekStart = null;
+  let loopAnchor = null;
   let stepPositions = [];
   let tickLabels = new Map();
   let displayedTick;
@@ -230,6 +233,7 @@ export function createTabTrainer(panel) {
       ...doc.sections.map((entry, index) => new Option(entry.name, index)),
       ...(doc.practiceMarkers ?? []).map((entry, index) => new Option(entry.name, "marker:" + index)));
     cursor = 0;
+    seekStart = loopAnchor = null;
     pulse = selectedStep = null;
     renderMix();
     renderCursor();
@@ -239,7 +243,34 @@ export function createTabTrainer(panel) {
   function drawBar(bar, index) {
     const card = element("section", "", "tab-bar");
     const startSection = doc.sections.find(item => item.tick === bar.tick);
-    card.append(element("h3", "Bar " + (index + 1) + (startSection ? " · " + startSection.name : "")));
+    card.dataset.bar = index;
+    const heading = element("button", "Bar " + (index + 1) + (startSection ? " · " + startSection.name : ""), "tab-bar-heading");
+    heading.type = "button";
+    heading.dataset.tick = bar.tick;
+    const marker = element("button", "A/B", "tab-loop-marker");
+    marker.type = "button";
+    marker.setAttribute("aria-label", "Set loop boundary at bar " + (index + 1));
+    marker.onclick = () => {
+      transport.stop();
+      seekStart = null;
+      get("section").value = "";
+      get("start-tick").value = get("end-tick").value = "";
+      if (loopAnchor === null) {
+        loopAnchor = index;
+        get("a").value = get("b").value = index + 1;
+        announce("Loop A set. Choose A/B on the final bar.");
+      } else {
+        get("a").value = Math.min(loopAnchor, index) + 1;
+        get("b").value = Math.max(loopAnchor, index) + 1;
+        get("loop").checked = true;
+        loopAnchor = null;
+        announce("Loop range selected. Press Play.");
+      }
+      renderCursor();
+    };
+    const header = element("div", "", "tab-bar-header");
+    header.append(heading, marker);
+    card.append(header);
     const tracks = doc.tracks.filter(track => visible.has(track.id));
     const ticks = new Set([bar.tick]);
     for (let tick = bar.tick; tick < bar.end; tick += bar.pulse) ticks.add(tick);
@@ -248,9 +279,9 @@ export function createTabTrainer(panel) {
     }
     const ordered = [...ticks].sort((a, b) => a - b);
     const system = element("div", "", "tab-system");
-    system.style.minWidth = Math.max(12, ordered.length * 2.45 + 4) + "rem";
+    system.style.minWidth = Math.max(10, ordered.length * 1.65 + 3) + "rem";
     const columns = ordered.map((tick, i) => Math.max(24, (ordered[i + 1] ?? bar.end) - tick) + "fr");
-    system.style.gridTemplateColumns = "3.25rem " + columns.join(" ");
+    system.style.gridTemplateColumns = "2.5rem " + columns.join(" ");
     system.append(element("span"));
     for (const tick of ordered) {
       const label = element("span", (tick - bar.tick) % bar.pulse === 0 ? String((tick - bar.tick) / bar.pulse + 1) : "·", "tab-beat");
@@ -267,6 +298,13 @@ export function createTabTrainer(panel) {
         const annotation = eventGroups.get(tick).find(event => event.type === "rest" || event.type === "chord");
         const label = element("span", annotation?.type === "rest" ? "rest" : annotation?.chord, "tab-annotation");
         label.dataset.tick = tick;
+        if (annotation?.type === "chord" && track.instrument === "guitar") {
+          label.dataset.chord = "true";
+          label.onclick = event => {
+            event.stopPropagation();
+            showChord(label,annotation.chord,{frets:annotation.frets,seek:()=>attempt(()=>seekToTick(tick))});
+          };
+        }
         system.append(label);
       }
       for (const [index, pitch] of track.tuning.entries()) {
@@ -282,8 +320,45 @@ export function createTabTrainer(panel) {
           system.append(value);
         }
       }
+      system.append(element("span","Rhythm","tab-string"));
+      for (const tick of ordered) {
+        const events=eventGroups.get(tick);
+        const durations=[...new Set(events.filter(e=>e.type==="note"||e.type==="rest").map(e=>e.duration))];
+        const rhythm=element("span","","tab-rhythm");
+        rhythm.dataset.tick=tick;
+        for(const duration of durations) {
+          const rest=events.every(e=>e.type==="rest");
+          const symbols=rest?{384:"𝄻",192:"𝄼",96:"𝄽",48:"𝄾",24:"𝄿"}:{384:"𝅝",192:"𝅗𝅥",96:"♩",48:"♪",24:"𝅘𝅥𝅯",144:"♩.",72:"♪."};
+          const mark=element("span",symbols[duration]??(quarterText(duration)+"q"));
+          mark.title=quarterText(duration)+" quarter notes"+(rest?" rest":"");
+          rhythm.append(mark);
+        }
+        system.append(rhythm);
+      }
+      if(track.events.some(e=>e.type==="chord"&&e.lyrics)) {
+        const lyrics=element("div","","tab-lyrics");
+        lyrics.style.gridColumn="1 / -1";
+        for(const tick of ordered) for(const event of eventGroups.get(tick)) {
+          if(event.type!=="chord"||!event.lyrics)continue;
+          const part=element("button",event.lyrics,"tab-lyric");
+          part.type="button";part.dataset.tick=tick;lyrics.append(part);
+        }
+        if(lyrics.children.length)system.append(lyrics);
+      }
     }
     card.append(system);
+    card.addEventListener("click", event => {
+      const target = event.target.closest("[data-tick]");
+      if (target) attempt(() => seekToTick(Number(target.dataset.tick)));
+    });
+    for (const cell of system.querySelectorAll("[data-tick]")) {
+      if (!cell.textContent.trim()) continue;
+      cell.tabIndex = 0;
+      cell.setAttribute("role", "button");
+      cell.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); cell.click(); }
+      });
+    }
     return card;
   }
 
@@ -301,11 +376,25 @@ export function createTabTrainer(panel) {
   function renderCursor() {
     if (!timeline) return;
     const bar = barAt(timeline.bars, cursor);
-    if (bar !== shownBar) {
-      shownBar = bar;
-      const index = timeline.bars.indexOf(bar);
-      sheet.replaceChildren(...timeline.bars.slice(index, index + 2).map((next, offset) => drawBar(next, index + offset)));
+    if (shownBar === undefined) {
+      sheet.replaceChildren(...timeline.bars.map((next, index) => drawBar(next, index)));
       displayedTick = undefined;
+    }
+    const changedBar = bar !== shownBar;
+    shownBar = bar;
+    const index = timeline.bars.indexOf(bar);
+    let loopRange;
+    try { if (get("loop").checked) loopRange = range(); } catch {}
+    for (const card of sheet.children) {
+      const currentBar = timeline.bars[Number(card.dataset.bar)];
+      card.classList.toggle("tab-active-bar", currentBar === bar);
+      card.classList.toggle("tab-loop-bar", Boolean(loopRange && currentBar.tick < loopRange[1] && currentBar.end > loopRange[0]));
+      card.classList.toggle("tab-loop-anchor", Number(card.dataset.bar) === loopAnchor);
+    }
+    if (changedBar && playState === "playing") {
+      const active = sheet.children[index];
+      const rect = active?.getBoundingClientRect();
+      if (rect && (rect.top < 0 || rect.bottom > window.innerHeight * .85)) active.scrollIntoView({block:"center", behavior:"auto"});
     }
     const positions = stepPositions;
     const display = Math.max(bar.tick, positions.findLast(tick => tick <= cursor) ?? 0,
@@ -350,7 +439,9 @@ export function createTabTrainer(panel) {
     if (playState !== "stopped") return;
     try {
       if (bpm.valueAsNumber < 10 || bpm.valueAsNumber > 600 || !Number.isFinite(bpm.valueAsNumber)) throw new Error("Enter a quarter-note BPM from 10 to 600.");
-      const [from, to] = range();
+      const [rangeStart, to] = range();
+      const from = !get("loop").checked && seekStart !== null && seekStart >= rangeStart && seekStart < to ? seekStart : rangeStart;
+      seekStart = null;
       cursor = from;
       announce("");
       const repeats = get("repeat-count").valueAsNumber;
@@ -449,19 +540,32 @@ export function createTabTrainer(panel) {
   get("play").onclick = play;
   get("pause").onclick = () => transport.togglePause();
   get("stop").onclick = () => { transport.stop(); pulse = null; renderCursor(); };
-  get("restart").onclick = () => { transport.stop(); play(); };
+  get("restart").onclick = () => { seekStart = null; transport.stop(); play(); };
   get("previous").onclick = () => attempt(() => step(-1));
   get("next-step").onclick = () => attempt(() => step(1));
   get("hear-step").onclick = () => attempt(() => step(0, true));
+  function seekToTick(tick) {
+    if (!Number.isInteger(tick) || tick < 0 || tick >= doc.end) throw new Error("Invalid score position.");
+    if (transport.ready) {
+      if (!transport.seek(tick)) throw new Error("Choose a position inside the playback range.");
+    } else {
+      if (playState !== "stopped") transport.stop();
+      seekStart = tick;
+    }
+    cursor = tick;
+    selectedStep = null;
+    pulse = null;
+    get("seek").value = timeline.bars.indexOf(barAt(timeline.bars,tick)) + 1;
+    renderCursor();
+  }
   get("go").onclick = () => attempt(() => {
     const bar = timeline.bars[get("seek").valueAsNumber - 1];
     if (!bar) throw new Error("Enter a valid bar number.");
-    if (transport.ready && !transport.seek(bar.tick)) throw new Error("Choose a bar inside the playback range.");
-    cursor = bar.tick;
-    selectedStep = null;
-    renderCursor();
+    seekToTick(bar.tick);
+    sheet.children[get("seek").valueAsNumber - 1]?.scrollIntoView({block:"center"});
   });
-  get("section").onchange = () => transport.stop();
+  for (const id of ["a","b","loop","start-tick","end-tick"]) get(id).addEventListener("change", () => { seekStart = null; loopAnchor = null; transport.stop(); renderCursor(); });
+  get("section").onchange = () => { seekStart = null; loopAnchor = null; transport.stop(); renderCursor(); };
   get("tap").onclick = () => {
     const now = performance.now();
     taps = now - (taps.at(-1) ?? 0) > 2500 ? [now] : [...taps.slice(-3), now];

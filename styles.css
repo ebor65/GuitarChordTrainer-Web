@@ -443,3 +443,44 @@ body:has(#song-performance[open]) { overflow: hidden; }
 @media (max-width: 34rem) {
   .trainer-navigation button { font-size: .85rem; }
 }
+
+
+/* Responsive continuous practice score */
+#tab-sheet { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 22rem),1fr)); gap:.65rem; align-items:start; }
+#tab-sheet .tab-bar { margin:0; min-width:0; overflow-x:auto; scroll-margin-block:5rem; }
+.tab-bar-header { display:flex; align-items:center; justify-content:space-between; gap:.3rem; margin-bottom:.35rem; }
+.tab-bar-heading,.tab-loop-marker { min-height:2.4rem; font-size:.85rem; padding:.25rem .55rem; }
+.tab-bar-heading { text-align:left; flex:1; }
+.tab-system [data-tick] { cursor:pointer; }
+.tab-system [role=button]:focus-visible { outline:2px solid currentColor; outline-offset:-2px; }
+.tab-system .tab-cell { min-width:0; font-size:1rem; }
+#tab-sheet .tab-active-bar { outline:2px solid var(--accent-fill,#5279d9); outline-offset:-2px; }
+#tab-sheet .tab-loop-bar { border-color:#369b71; box-shadow:inset 0 0 0 1px #369b71; }
+#tab-sheet .tab-loop-anchor .tab-loop-marker { background:#297957; color:#fff; }
+@media (min-width:760px) { #tab-sheet { grid-template-columns:repeat(auto-fit,minmax(19rem,1fr)); } }
+@media (max-width:480px) { #tab-sheet { grid-template-columns:1fr; } }
+
+.practice-chord-dialog { max-width:min(90vw,24rem); color:inherit; background:var(--tile); border:1px solid var(--line); border-radius:1rem; padding:1rem; text-align:center; }
+.practice-chord-dialog::backdrop { background:#0008; }
+.practice-chord-svg { display:block; width: min(100%, 12rem); margin:auto; }
+.practice-chord-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:.5rem; }
+.practice-chord-pins { display:flex; flex-wrap:wrap; gap:.5rem; position:sticky; top:0; z-index:2; background:var(--tile); }
+.practice-chord-pins:empty { display:none; }
+.practice-chord-pin { width:6rem; text-align:center; }
+.practice-chord-pin button { font-size:.75rem; padding:.25rem; }
+.song-fragment [role=button] { cursor:pointer; }
+.song-fragment [role=button]:focus-visible { outline:2px solid currentColor; }
+
+.practice-chord-gallery {display:flex;flex-wrap:wrap;gap:.45rem;padding:.5rem 0;}
+.practice-chord-thumb {width:6.25rem;padding:.25rem;min-width:0;text-align:center;}
+.practice-chord-thumb svg {width:100%;}
+.tab-rhythm {display:flex;justify-content:center;align-items:center;gap:.1rem;font-family:serif;font-size:1.15rem;}
+.tab-rhythm span {line-height:1.3!important;min-height:0!important;}
+.tab-lyrics {display:flex;flex-wrap:wrap;gap:.2rem;}
+.tab-lyric {font-size:.85rem;padding:.15rem .3rem;}
+
+.practice-pattern-overview {margin-block:.5rem;padding:.5rem;}
+.practice-pattern-grid {display:flex;flex-wrap:wrap;gap:.2rem;margin:.5rem 0;}
+.practice-pattern-cell {display:flex;flex-direction:column;align-items:center;min-width:1.55rem;padding:.3rem .1rem;border-bottom:1px solid var(--line);}
+.practice-pattern-cell strong {font-size:1.25rem;}
+.practice-pattern-cell small {font-size:.7rem;}
