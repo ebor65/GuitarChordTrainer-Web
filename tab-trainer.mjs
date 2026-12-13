@@ -73,7 +73,20 @@ export function createTabTrainer(panel) {
   soundMode.replaceChildren(new Option("Natural / samples", "natural"), new Option("Synth / offline fallback", "synth"));
   try { soundMode.value = localStorage.getItem("gct-tab-guitar-sound") === "synth" ? "synth" : "natural"; } catch {}
   soundLabel.append(soundMode);
-  bpm.closest("label").after(soundLabel);
+  const bassLabel = element("label", "Bass sound");
+  const bassMode = element("select");
+  bassMode.replaceChildren(new Option("Deep Bass","deep"),new Option("Electric Bass (synth)","electric"),new Option("Tablet Bass","tablet"));
+  bassMode.value = "tablet";
+  try {
+    const saved = localStorage.getItem("gct-tab-bass-sound");
+    if (["deep","electric","tablet"].includes(saved)) bassMode.value=saved;
+  } catch {}
+  bassLabel.append(bassMode);
+  bassMode.onchange=()=>{
+    transport.stop();
+    try { localStorage.setItem("gct-tab-bass-sound",bassMode.value); } catch {}
+  };
+  bpm.closest("label").after(soundLabel,bassLabel);
   soundMode.onchange = () => {
     transport.stop();
     try { localStorage.setItem("gct-tab-guitar-sound",soundMode.value); } catch {}
@@ -343,7 +356,7 @@ export function createTabTrainer(panel) {
       const repeats = get("repeat-count").valueAsNumber;
       if (get("loop").checked && (!Number.isInteger(repeats) || repeats < 0 || repeats > 999)) throw new Error("Enter a repeat count from 0 to 999.");
       const loop = get("loop").checked && (repeats || true);
-      void transport.start(new DocumentTimeline(doc, from, to, loop, get("count").checked), bpm.valueAsNumber, { mix: mixer(), synthesized: soundMode.value === "synth" });
+      void transport.start(new DocumentTimeline(doc, from, to, loop, get("count").checked), bpm.valueAsNumber, { mix: mixer(), synthesized: soundMode.value === "synth", bassSound: bassMode.value });
     } catch (error) { announce(error.message); }
   }
 
@@ -369,7 +382,7 @@ export function createTabTrainer(panel) {
         if (frame && track) frame.notes = frame.notes.filter(note => note.track === track);
         return frame;
       };
-      void transport.start(line, bpm.valueAsNumber || doc.tempos[0].bpm, { mix: { ...mixer(), click: false }, synthesized: soundMode.value === "synth", preview: true });
+      void transport.start(line, bpm.valueAsNumber || doc.tempos[0].bpm, { mix: { ...mixer(), click: false }, synthesized: soundMode.value === "synth", bassSound: bassMode.value, preview: true });
     }
   }
 
