@@ -443,3 +443,19 @@ body:has(#song-performance[open]) { overflow: hidden; }
 @media (max-width: 34rem) {
   .trainer-navigation button { font-size: .85rem; }
 }
+
+
+/* Responsive continuous practice score */
+#tab-sheet { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 22rem),1fr)); gap:.65rem; align-items:start; }
+#tab-sheet .tab-bar { margin:0; min-width:0; overflow-x:auto; scroll-margin-block:5rem; }
+.tab-bar-header { display:flex; align-items:center; justify-content:space-between; gap:.3rem; margin-bottom:.35rem; }
+.tab-bar-heading,.tab-loop-marker { min-height:2.4rem; font-size:.85rem; padding:.25rem .55rem; }
+.tab-bar-heading { text-align:left; flex:1; }
+.tab-system [data-tick] { cursor:pointer; }
+.tab-system [role=button]:focus-visible { outline:2px solid currentColor; outline-offset:-2px; }
+.tab-system .tab-cell { min-width:0; font-size:1rem; }
+#tab-sheet .tab-active-bar { outline:2px solid var(--accent-fill,#5279d9); outline-offset:-2px; }
+#tab-sheet .tab-loop-bar { border-color:#369b71; box-shadow:inset 0 0 0 1px #369b71; }
+#tab-sheet .tab-loop-anchor .tab-loop-marker { background:#297957; color:#fff; }
+@media (min-width:760px) { #tab-sheet { grid-template-columns:repeat(auto-fit,minmax(19rem,1fr)); } }
+@media (max-width:480px) { #tab-sheet { grid-template-columns:1fr; } }
