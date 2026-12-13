@@ -270,13 +270,21 @@ export function guitarSamplePaths(chord, stroke) {
   return stroke === "U" ? strings.reverse() : strings;
 }
 
+// Relative amplitudes; the first harmonic retains the written MIDI pitch.
+const bassHarmonics = Object.freeze({
+  deep: [0,1,0.12,0.05],
+  electric: [0,1,0.44,0.24,0.12,0.06,0.025],
+  tablet: [0,1,0.65,0.38,0.20,0.10,0.05],
+});
 export class RhythmAudio {
-  constructor(context, synthesized = false) {
+  constructor(context, synthesized = false, bassSound = "tablet") {
     this.synthesized = synthesized;
+    this.bassSound = Object.hasOwn(bassHarmonics,bassSound) ? bassSound : "tablet";
     this.context = context;
     this.sources = new Map();
     this.buffers = new Map();
     this.samples = new Map();
+    this.tabSamples = new Map();
     this.guitarUntil = 0;
     this.trackBuses = new Map();
     this.noteUntil = 0;
@@ -338,7 +346,7 @@ export class RhythmAudio {
         this.sources.delete(node);
       } else if (bus === this.guitar) {
         this.guitarUntil = Math.max(this.guitarUntil, time + node.buffer.duration);
-      } else if (node.buffer === undefined) {
+      } else if (this.sources.get(node).end !== undefined) {
         this.noteUntil = Math.max(this.noteUntil, this.sources.get(node).end ?? 0);
       }
     }
@@ -454,7 +462,60 @@ export class RhythmAudio {
     this.clickBuffer(false);
   }
 
+  async prepareTabSamples(timeline, signal) {
+    if (this.synthesized) return;
+    const strings = new Set();
+    for (const [tick, notes] of timeline.attacks) {
+      if (tick < timeline.from || tick >= timeline.to) continue;
+      for (const note of notes) if (note.instrument === "guitar" && !note.muted && note.string >= 1 && note.string <= 6) strings.add(note.string);
+    }
+    // Six open-string recordings, transposed to the requested MIDI pitch.
+    // Avoid loading an entire fret library on mobile devices.
+    await Promise.all([...strings].map(async string => {
+      try {
+        const buffer = await this.sample("meta-steel/" + stringNames[6-string] + "-0-d.wav", signal);
+        if (!signal.aborted && buffer.duration > 0.02) this.tabSamples.set(string, buffer);
+      } catch (error) {
+        if (signal.aborted) throw error;
+      }
+    }));
+  }
+
+  playSampleNote(note, time, duration, buffer) {
+    const context = this.context, bus = this.trackBuses.get(note.track);
+    const voice = context.createBufferSource(), envelope = context.createGain();
+    const rate = 2 ** ((note.pitch - guitarStrings[6-note.string][1]) / 12);
+    const technique = note.articulation;
+    const bend = technique?.kind === "slide" || technique?.kind === "bend";
+    const target = bend ? rate * 2 ** ((technique.semitones ?? 1) / 12) : rate;
+    // Fall back for notes too long for the transposed recording.
+    const maxRate = Math.max(rate, target) * 1.02;
+    if (buffer.duration / maxRate < duration) return false;
+    const end = time + duration, release = Math.max(time + duration * 0.5, end - 0.025);
+    const soft = technique?.kind === "hammer-on" || technique?.kind === "pull-off";
+    const gain = (note.velocity ?? (note.accent ? 1 : 0.7)) * (soft ? 0.22 : 0.4);
+    voice.buffer = buffer;
+    voice.playbackRate.setValueAtTime(rate, time);
+    if (bend) voice.playbackRate.exponentialRampToValueAtTime(target, release);
+    if (technique?.kind === "vibrato") {
+      for (let offset=0.04, direction=1; time+offset<release; offset+=0.08,direction*=-1)
+        voice.playbackRate.linearRampToValueAtTime(rate * 2 ** (direction / 60), time+offset);
+    }
+    envelope.gain.setValueAtTime(0,time);
+    envelope.gain.linearRampToValueAtTime(gain,time+Math.min(0.005,duration*0.25));
+    envelope.gain.setValueAtTime(gain,release);
+    envelope.gain.linearRampToValueAtTime(0,end);
+    voice.connect(envelope); envelope.connect(bus);
+    this.sources.set(voice,{time,bus,end});
+    this.noteUntil=Math.max(this.noteUntil,end);
+    voice.onended=()=>{this.sources.delete(voice);voice.disconnect();envelope.disconnect();};
+    voice.start(time);voice.stop(end);
+    return true;
+  }
+
   playNote(note, time, duration) {
+    const sample = note.instrument === "guitar" && !note.muted && this.tabSamples.get(note.string);
+    if (sample && duration >= 0.025 && this.playSampleNote(note,time,duration,sample)) return;
     const context = this.context;
     const bus = this.trackBuses.get(note.track);
     const voice = context.createOscillator();
@@ -462,7 +523,16 @@ export class RhythmAudio {
     const end = time + Math.max(note.muted ? Math.min(duration, 0.055) : duration, 0.025);
     const release = Math.max(time + 0.008, end - 0.025);
     const strength = (note.velocity ?? (note.accent ? 1 : 0.7)) * 0.15;
-    voice.type = note.muted ? "triangle" : note.instrument === "bass" ? "sine" : "triangle";
+    // A pure bass sine is often inaudible on phone and tablet speakers.
+    // Preserve the fundamental pitch, adding harmonics without extra voices.
+    voice.type = "triangle";
+    if (!note.muted && note.instrument === "bass") {
+      if (!this.bassWave) {
+        const harmonics = bassHarmonics[this.bassSound];
+        this.bassWave = context.createPeriodicWave(new Float32Array(harmonics.length),new Float32Array(harmonics));
+      }
+      voice.setPeriodicWave(this.bassWave);
+    }
     const frequency = note.muted ? 62 : 440 * 2 ** ((note.pitch - 69) / 12);
     voice.frequency.setValueAtTime(frequency, time);
     const technique = note.articulation;

@@ -6,7 +6,7 @@ Capo: None
 Meter: 4/4
 BPM: 88
 Subdivision: straight
-Timing: Simplified chord-only practice arrangement in G
+Timing: Simplified chord-only practice arrangement in G — partial progression, no lyrics; not a complete song
 Pattern Main: D - D U - U D U
 Chart URL: https://richterguitar.com/blowin-in-the-wind-bob-dylan/
 

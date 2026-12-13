@@ -8,6 +8,7 @@ export { parseSong } from "./song-format.mjs";
 const morning = {
   id: "builtin-morning",
   source: `Title: Morning Walk
+Timing: Original educational demo
 Meter: 4/4
 BPM: 84
 Pattern Folk: D - D U - U D U
@@ -25,7 +26,6 @@ Pattern Folk: D - D U - U D U
 const dreamId = "builtin-dream";
 const chartFiles = [
   [dreamId, "dream-a-little-dream.txt"],
-  ["builtin-dream-triplet", "dream-a-little-dream-triplet.txt"],
   ["builtin-let-it-be", "let-it-be.txt"],
   ["builtin-blowin-in-the-wind", "blowin-in-the-wind.txt"],
   ["builtin-stand-by-me", "stand-by-me.txt"],
@@ -367,7 +367,8 @@ export function createSongPractice(container, beforeStart, openTab, personal = [
       const seen = new Map();
       for (const entry of entries) {
         const { meta } = parseSongText(entry.source, entry.fallback);
-        const label = meta.artist ? `${meta.title} · ${meta.artist}` : meta.title;
+        const title = meta.title + (/chord-only practice arrangement/i.test(meta.timing ?? "") ? " (Chord exercise)" : entry.id === morning.id ? " (Demo)" : "");
+        const label = meta.artist ? `${title} · ${meta.artist}` : title;
         const count = (seen.get(label) ?? 0) + 1;
         seen.set(label, count);
         group.append(new Option(count > 1 ? `${label} (${count})` : label, entry.id));
@@ -548,12 +549,14 @@ export function createSongPractice(container, beforeStart, openTab, personal = [
     parseSongText(source);
     return { id, source };
   })).then(results => {
+    const failures = [];
     for (const result of results) {
       if (result.status === "fulfilled") builtins.push(result.value);
-      else console.warn(result.reason);
+      else { console.warn(result.reason); failures.push(result.reason?.message ?? String(result.reason)); }
     }
     showPicker();
     if (countSelections === 0 && builtins.some(entry => entry.id === initial)) displaySelected(initial);
+    if (failures.length) get("status").textContent = "Some built-in songs could not load: " + failures.join("; ");
     const text = builtins.find(entry => entry.id === dreamId)?.source;
     const example = get("example");
     if (!text) {
