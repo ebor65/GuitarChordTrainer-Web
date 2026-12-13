@@ -492,7 +492,7 @@ export function createSongPractice(container, beforeStart, openTab, personal = [
     syncMetadata();
     player.hidden = true;
     editor.hidden = false;
-    picker.disabled = get("add").disabled = true;
+    picker.disabled = get("add").disabled = get("import-files").disabled = true;
     updateSongAction();
     get("editor-heading").textContent = copy ? "Customize copy" : entry ? "Edit song" : "Add song";
     get("editor-error").textContent = "";
@@ -506,7 +506,7 @@ export function createSongPractice(container, beforeStart, openTab, personal = [
     editing = undefined;
     editor.hidden = true;
     player.hidden = false;
-    picker.disabled = get("add").disabled = false;
+    picker.disabled = get("add").disabled = get("import-files").disabled = false;
     updateSongAction();
     if (focus) picker.focus();
   }
@@ -583,6 +583,65 @@ export function createSongPractice(container, beforeStart, openTab, personal = [
     catch (error) { get("status").textContent = error.message; }
   });
   get("add").addEventListener("click", () => openEditor());
+  const importFiles=get("import-files");
+  const exportSongs=get("export-library");
+  importFiles.addEventListener("change",async()=>{
+    const files=[...importFiles.files];
+    importFiles.value="";
+    if(!files.length)return;
+    if(editing){get("status").textContent="Finish or cancel the current edit first.";return;}
+    importFiles.disabled=true;
+    const errors=[];
+    const incoming=[];
+    try {
+      for(const file of files){
+        try {
+          if(file.size>2000000)throw new Error("File exceeds 2 MB.");
+          const content=await file.text();
+          let entries;
+          if(file.name.toLowerCase().endsWith(".json")){
+            const data=JSON.parse(content);
+            if(data.version!==1||data.format!=="gct-song-library"||!Array.isArray(data.songs))throw new Error("Choose a Guitar Trainer song library JSON, or a TXT chord sheet.");
+            entries=data.songs;
+          }else entries=[{source:content}];
+          const validated=entries.map(entry=>{
+            if(typeof entry?.source!=="string")throw new Error("Missing song text.");
+            parseSongText(entry.source,entry.fallback);
+            return {source:entry.source,fallback:entry.fallback};
+          });
+          incoming.push(...validated);
+        }catch(error){errors.push(file.name+": "+error.message);}
+      }
+      const current=loadLibrary();
+      const songs=[...current.songs];
+      let added=0,duplicates=0,first;
+      for(const entry of incoming){
+        if(songs.some(item=>item.source===entry.source&&JSON.stringify(item.fallback??{})===JSON.stringify(entry.fallback??{}))){duplicates++;continue;}
+        const id="saved-"+(globalThis.crypto?.randomUUID?.()??Date.now()+"-"+Math.random());
+        songs.push({...entry,id});first??=id;added++;
+      }
+      if(added){
+        const next={...current,songs,selected:first};
+        saveLibrary(next);
+        library=next;
+        ++countSelections;
+        showPicker();
+        displaySelected(first);
+      }
+      get("status").textContent="Imported "+added+" song(s); skipped "+duplicates+" duplicate(s)."+(errors.length?" Errors: "+errors.join("; "):"");
+    }catch(error){get("status").textContent="Import could not be saved: "+error.message;}
+    finally{importFiles.disabled=false;}
+  });
+  exportSongs.addEventListener("click",()=>{
+    try{
+      const data=loadLibrary();
+      const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,format:"gct-song-library",songs:data.songs},null,2)],{type:"application/json"}));
+      Object.assign(document.createElement("a"),{href:url,download:"guitar-trainer-songs-"+new Date().toISOString().slice(0,10)+".json"}).click();
+      setTimeout(()=>URL.revokeObjectURL(url),5000);
+      get("status").textContent="Export prepared: "+data.songs.length+" personal song(s).";
+    }catch(error){get("status").textContent=error.message;}
+  });
+
   editButton.addEventListener("click", () => {
     const saved = selectedSavedSong();
     if (saved) openEditor(saved);
