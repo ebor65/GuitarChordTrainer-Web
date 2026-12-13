@@ -16,6 +16,24 @@ function element(tag, text, className) {
 const example = importDocument(tabExample, "builtin-porch-duet");
 const quarterText = ticks => Number((ticks / ticksPerQuarter).toFixed(3));
 
+
+const categories = ["Scales","Triads","Arpeggio","Riffs","Techniques","Bass","Duets"];
+function categoryOf(entry, personal=false) {
+  if (personal) return "Personal";
+  if (entry.tracks.some(t=>t.instrument==="guitar") && entry.tracks.some(t=>t.instrument==="bass")) return "Duets";
+  if (entry.tracks.every(t=>t.instrument==="bass")) return "Bass";
+  return ["Techniques","Scales","Triads","Arpeggio","Riffs"].find(tag=>entry.meta.tags?.includes(tag)) ?? "Other";
+}
+function matchesLibrary(entry, personal, filters) {
+  const {category,instrument,difficulty,query}=filters;
+  const instruments=new Set(entry.tracks.map(t=>t.instrument));
+  const kind=instruments.size>1?"duet":instruments.values().next().value;
+  return (!category || categoryOf(entry,personal)===category) &&
+    (!instrument || kind===instrument) &&
+    (!difficulty || (entry.meta.difficulty??(personal?"Unrated":"Starter"))===difficulty) &&
+    query.toLowerCase().trim().split(/\s+/).every(word=>[entry.meta.title,entry.meta.artist,entry.meta.key,entry.meta.notes,categoryOf(entry,personal),...(entry.meta.tags??[]),...instruments].some(value=>String(value??"").toLowerCase().includes(word)));
+}
+
 export function createTabTrainer(panel) {
   const get = name => panel.querySelector("#tab-" + name);
   const player = get("player");
@@ -24,6 +42,31 @@ export function createTabTrainer(panel) {
   const status = get("status");
   const picker = get("library");
   const builtins = [example, ...exerciseDocuments];
+  // Create filters beside the existing search field; no HTML migration needed.
+  const search = get("search");
+  const controls = element("div");
+  controls.style.cssText = "display:flex;flex-wrap:wrap;gap:.5rem;align-items:end;width:100%;margin-block:.5rem";
+  function filterControl(label, items) {
+    const wrapper = element("label", label);
+    wrapper.style.cssText = "flex:1 1 8rem;min-width:0";
+    const select = element("select");
+    select.style.width = "100%";
+    select.replaceChildren(...items.map(([name,value])=>new Option(name,value)));
+    wrapper.append(select);
+    controls.append(wrapper);
+    return select;
+  }
+  const category = filterControl("Category", [["All categories",""],...categories.map(c=>[c,c]),["Personal / imported","Personal"]]);
+  const instrument = filterControl("Instrument", [["All instruments",""],["Guitar only","guitar"],["Bass only","bass"],["Guitar & bass","duet"]]);
+  const difficulty = filterControl("Difficulty", [["All levels",""],["Starter","Starter"],["Intermediate","Intermediate"],["Unrated","Unrated"]]);
+  const clearFilters = element("button","Clear filters");
+  clearFilters.type = "button";
+  controls.append(clearFilters);
+  const matchCount = element("p");
+  matchCount.setAttribute("aria-live","polite");
+  search.closest("label").after(controls,matchCount);
+  function resetFilters() { search.value=category.value=instrument.value=difficulty.value=""; }
+
   const bpm = get("bpm");
   const finishPerformance = setupPerformance(player, get("performance"));
   let library = [];
@@ -77,12 +120,29 @@ export function createTabTrainer(panel) {
   }
 
   function showLibrary() {
-    const filter = get("search").value.trim().toLowerCase();
-    const available = [...builtins, ...library].filter(entry => entry.id === doc.id ||
-      [entry.meta.title, ...(entry.meta.tags ?? []), ...entry.tracks.map(track => track.instrument)]
-        .some(value => String(value).toLowerCase().includes(filter)));
-    picker.replaceChildren(...available.map(entry => new Option(entry.meta.title, entry.id)));
-    picker.value = doc.id;
+    const filters={category:category.value,instrument:instrument.value,difficulty:difficulty.value,query:search.value};
+    const entries=[...builtins.map(entry=>({entry,personal:false})),...library.map(entry=>({entry,personal:true}))];
+    const found=entries.filter(({entry,personal})=>matchesLibrary(entry,personal,filters));
+    const groups=new Map();
+    for(const {entry,personal} of found){
+      const name=categoryOf(entry,personal);
+      if(!groups.has(name))groups.set(name,[]);
+      groups.get(name).push(entry);
+    }
+    const nodes=[];
+    if(!found.some(({entry})=>entry.id===doc.id)){
+      const current=element("optgroup");current.label="Current document";
+      current.append(new Option(doc.meta.title,doc.id));nodes.push(current);
+    }
+    for(const name of [...categories,"Personal","Other"]){
+      if(!groups.has(name))continue;
+      const group=element("optgroup");group.label=name;
+      group.append(...groups.get(name).map(entry=>new Option(entry.meta.title,entry.id)));
+      nodes.push(group);
+    }
+    picker.replaceChildren(...nodes);
+    picker.value=doc.id;
+    matchCount.textContent=found.length+" of "+entries.length+" documents"+(found.length?"":" — clear filters to see the library");
   }
 
   function renderMix() {
@@ -361,6 +421,8 @@ export function createTabTrainer(panel) {
     announce("");
   });
   get("search").oninput = showLibrary;
+  for(const control of [category,instrument,difficulty]) control.onchange=showLibrary;
+  clearFilters.onclick=()=>{resetFilters();showLibrary();};
   get("play").onclick = play;
   get("pause").onclick = () => transport.togglePause();
   get("stop").onclick = () => { transport.stop(); pulse = null; renderCursor(); };
@@ -462,11 +524,14 @@ export function createTabTrainer(panel) {
   }, openExercise(topic) {
     const exercise = exerciseDocuments.find(item => item.meta.tags.includes(topic));
     if (exercise) {
-      get("search").value = topic;
+      resetFilters();
+      if(categories.includes(topic)) category.value=topic;
+      else search.value=topic;
       load(exercise);
       source.value = "";
     }
   }, stop() { transport.stop(); finishPerformance(); }, open(draft) {
+    resetFilters();
     load(draft);
     source.value = JSON.stringify(draft, null, 2);
   } };
