@@ -109,7 +109,7 @@ function triadDocument(study) {
     const pos=shape.map((f,i)=>(3-i)+":"+f);
     const name=c.name+(c.minor?"m":"");
     const names=["C","C#","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
-    descriptions.push(name+" ("+inversionNames[c.inversion]+"; "+pitches.map(p=>names[p]).join("-")+")");
+    descriptions.push(name+" ("+inversionNames[c.inversion]+"; "+pitches.map(p=>c.name==="E" && !c.minor && p===8?"G#":names[p]).join("-")+")");
     if(study.picked) [0,1,2,1,0,1,2,1].forEach((s,i)=>events.push("@"+(bar*8+i)+"/2 1/2 "+pos[s]));
     else [0,2].forEach(beat=>events.push("@"+(bar*4+beat)+" 2 "+pos.join(" ")));
   });
@@ -117,8 +117,50 @@ function triadDocument(study) {
   return {...doc,meta:{...doc.meta,tags:["Triads","GBE"],difficulty:study.id==="triad-voice-leading"||study.picked?"Intermediate":"Starter",notes:study.notes+" Bars: "+descriptions.join("; ")}};
 }
 
-const legacyExercises = exercises.filter(item => !scaleStudies.some(study => study.id === item[0]) && !triadStudies.some(study => study.id === item[0]));
+
+const arpShapes = {
+ Am:[5,4,[0,1,2,2,0,-1],[9,0,4]], C:[5,6,[0,1,0,2,3,3],[0,4,7]],
+ Em:[6,5,[0,0,0,2,2,0],[4,7,11]], G:[6,4,[3,0,0,0,2,3],[7,11,2]],
+ F:[4,5,[1,1,2,3,3,-1],[5,9,0]], Dm:[4,5,[1,3,2,0,0,-1],[2,5,9]],
+ E:[6,5,[0,0,1,2,2,0],[4,8,11]]
+};
+const arpStudies = [
+ ["arpeggio-am","Open Am arpeggio — P I M A","Am","Am Am Am Am","basic",60,"Thumb P on bass, index I on G, middle M on B, ring A on high E. Target 90 BPM."],
+ ["arpeggio-c","Open C major arpeggio","C","C C C C","basic",60,"Keep high E open. Target 90 BPM."],
+ ["arpeggio-em","Open Em arpeggio","Em","Em Em Em Em","basic",60,"Relax the thumb and sustain the treble notes. Target 90 BPM."],
+ ["arpeggio-major-progression","Major progression — C G Am F","C","C G Am F C G Am F","basic",65,"One chord per bar. Prepare the next shape early. Target 90 BPM."],
+ ["arpeggio-minor-progression","Minor progression — Am Dm E Am","Am","Am Dm E Am Am Dm E Am","basic",65,"Listen to E major resolving to Am. Target 90 BPM."],
+ ["arpeggio-alternating-bass","Fingerpicking — alternating root and fifth","C","C G Am F C G Am F","alternating",60,"Thumb plays root and fifth on alternate beats; treble on offbeats. For C use low E fret 3; for F use A fret 3. Target 85 BPM."],
+ ["arpeggio-let-ring","Let ring — sustained chord tones","Am","Am C Em Am","ring",55,"Pick four notes over the first two beats; sustain each to the bar line. Target 75 BPM."],
+ ["arpeggio-mixed","Arpeggio and strumming — Am C G Em","Am","Am Am C C G G Em Em","mixed",70,"Alternate picked and chord-attack bars. TAB shows grouped attacks, not exact strum direction. Target 95 BPM."]
+];
+function arpeggioDocument([id,title,key,progression,mode,bpm,notes]) {
+ const events=[], tuning=[64,59,55,50,45,40], bars=progression.split(" ");
+ bars.forEach((name,bar)=>{
+  const [root,fifth,frets,pcs]=arpShapes[name], shape=[...frets];
+  if(mode!=="alternating"){if(name==="C")shape[5]=-1;if(name==="F"||name==="Dm")shape[4]=-1;}
+  if(mode==="alternating" && mod12(tuning[fifth-1]+shape[fifth-1])!==mod12(pcs[0]+7)) throw Error("Invalid alternating bass "+name);
+  let attacks;
+  if(mode==="mixed" && bar%2){
+   const strings=[6,5,4,3,2,1].filter(s=>shape[s-1]>=0);
+   attacks=[0,2,3,4,6,7].map(slot=>({slot,strings}));
+  }else{
+   const path=mode==="ring"?[root,3,2,1]:mode==="alternating"?[root,2,fifth,1,root,3,fifth,2]:[root,3,2,1,2,3,2,1];
+   attacks=path.map((s,slot)=>({slot,strings:[s]}));
+  }
+  attacks.forEach((a,i)=>a.strings.forEach(string=>{
+   const fret=shape[string-1];
+   if(!Number.isInteger(fret)||fret<0||!pcs.includes(mod12(tuning[string-1]+fret))) throw Error("Invalid arpeggio "+id+" "+name);
+   const next=attacks.slice(i+1).find(x=>x.strings.includes(string));
+   events.push("@"+(bar*8+a.slot)+"/2 "+((next?.slot??8)-a.slot)+"/2 "+string+":"+fret);
+  }));
+ });
+ const doc=parseTab(["Title: "+title,"Key: "+key,"BPM: "+bpm,"Meter: 4/4","Length: "+bars.length*4,"Track lead guitar",...events].join("\n"),"builtin-"+id);
+ return {...doc,meta:{...doc.meta,tags:["Arpeggio","Fingerpicking"],difficulty:["alternating","mixed"].includes(mode)?"Intermediate":"Starter",notes:notes+" Chords: "+bars.join(" | ")}};
+}
+
+const legacyExercises = exercises.filter(item => !scaleStudies.some(study => study.id === item[0]) && !triadStudies.some(study => study.id === item[0]) && !arpStudies.some(study => study[0] === item[0]));
 export const exerciseDocuments = legacyExercises.map(([id, title, topic, instrument, notes]) => {
   const events = notes.split(" ").map((note, index) => "@" + index + "/2 1/2 " + note.replaceAll("+", " "));
   return parseTab(["Title: " + title, "BPM: 72", "Meter: 4/4", "Track lead " + instrument, ...events].join("\n"), "builtin-" + id);
-}).map((doc, index) => ({ ...doc, meta: { ...doc.meta, tags: [legacyExercises[index][2]], difficulty: "Starter" } })).concat(scaleStudies.map(scaleDocument),triadStudies.map(triadDocument));
+}).map((doc, index) => ({ ...doc, meta: { ...doc.meta, tags: [legacyExercises[index][2]], difficulty: "Starter" } })).concat(scaleStudies.map(scaleDocument),triadStudies.map(triadDocument),arpStudies.map(arpeggioDocument));
