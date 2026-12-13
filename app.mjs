@@ -649,6 +649,9 @@ showDrillControls();
 
 let backupDraft;
 const backupStatus = element("backup-status");
+const lastBackup = element("backup-last");
+function showLastBackup(){try{const date=localStorage.getItem("gct-last-backup");lastBackup.textContent=date?"Last backup download requested: "+new Date(date).toLocaleString():"No backup download recorded on this device.";}catch{lastBackup.textContent="Backup date unavailable.";}}
+showLastBackup();
 const backupActions = [element("backup-merge"), element("backup-replace")];
 element("backup-file").onchange = async () => {
   backupDraft = undefined;
@@ -665,8 +668,9 @@ element("backup-file").onchange = async () => {
 element("backup-download").onclick = () => {
   try {
     const url = URL.createObjectURL(new Blob([JSON.stringify(backupData(), null, 2)], { type: "application/json" }));
-    const anchor = Object.assign(document.createElement("a"), { href: url, download: "guitar-trainer-backup.json" });
+    const anchor = Object.assign(document.createElement("a"), { href: url, download: "guitar-trainer-backup-"+new Date().toISOString().slice(0,10)+".json" });
     anchor.click();
+    try{localStorage.setItem("gct-last-backup",new Date().toISOString());showLastBackup();}catch{}
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   } catch (error) { backupStatus.textContent = error.message; }
 };
