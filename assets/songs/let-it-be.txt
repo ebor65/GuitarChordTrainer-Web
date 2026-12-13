@@ -6,16 +6,38 @@ Capo: None
 Meter: 4/4
 BPM: 76
 Subdivision: straight
-Timing: Simplified chord-only practice arrangement — partial progression, no lyrics; not a complete song
+Timing: Expanded chord-only practice arrangement based on supplied chart; approximate practice timing, no lyrics
 Pattern Main: D - D U - U D U
-Chart URL: https://www.justinguitar.com/songs/the-beatles-let-it-be-chords-tabs-guitar-lesson-bs-910
 
-[Verse]
-[C] [G] [Am] [F]
-[C] [G] [F:2] [C:2] [C]
-[C] [G] [Am] [F]
-[C] [G] [F:2] [C:2] [C]
+[Intro]
+[C] [G] [Am] [F] [C] [G] [F:1] [Em:1] [Dm:1] [C:1]
+
+[Verse 1]
+[C] [G] [Am] [F] [C] [G] [F:1] [Em:1] [Dm:1] [C:1] [C] [G] [Am] [F] [C] [G] [F:1] [Em:1] [Dm:1] [C:1]
 
 [Chorus]
-[Am] [C] [F] [C]
-[C] [G] [F:2] [C:2] [C]
+[Am] [C/G] [F] [C] [C] [G] [F:1] [Em:1] [Dm:1] [C:1]
+
+[Verse 2]
+[C] [G] [Am] [F] [C] [G] [F:1] [Em:1] [Dm:1] [C:1] [C] [G] [Am] [F] [C] [G] [F:1] [Em:1] [Dm:1] [C:1]
+
+[Chorus]
+[Am] [C/G] [F] [C] [C] [G] [F:1] [Em:1] [Dm:1] [C:1] [Am] [G] [F] [C] [C] [G] [F:1] [Em:1] [Dm:1] [C:1]
+
+[Bridge]
+[F:1] [Em:1] [Dm:1] [C:1] [Bb:2] [Am:2] [G:2] [F:2] [C] [F:1] [Em:1] [Dm:1] [C:1] [Bb:2] [Am:2] [G:2] [F:2] [C]
+
+[Solo]
+[C] [G] [Am] [F] [C] [G] [F:1] [Em:1] [Dm:1] [C:1] [C] [G] [Am] [F] [C] [G]
+
+[Chorus]
+[F:1] [Em:1] [Dm:1] [C:1] [Am] [C/G] [F] [C] [C] [G] [F:1] [Em:1] [Dm:1] [C:1]
+
+[Verse 3]
+[C] [G] [Am] [F] [C] [G] [F:1] [Em:1] [Dm:1] [C:1] [C] [G] [Am] [F] [C] [G] [F:1] [Em:1] [Dm:1] [C:1]
+
+[Chorus]
+[Am] [C/G] [F] [C] [C] [G] [F:1] [Em:1] [Dm:1] [C:1] [Am] [G] [F] [C] [C] [G] [F:1] [Em:1] [Dm:1] [C:1]
+
+[Outro]
+[Am] [G] [F] [C] [C] [G] [C]
