@@ -1,3 +1,4 @@
+import { showChord } from "./practice-chords.mjs";
 import { exerciseDocuments } from "./exercises.mjs";
 import { DocumentTimeline, appendTracks, instruments, pitchName, validateDocument } from "./music-document.mjs";
 import { barAt, readQuarterTicks, ticksPerQuarter } from "./music-time.mjs";
@@ -297,6 +298,13 @@ export function createTabTrainer(panel) {
         const annotation = eventGroups.get(tick).find(event => event.type === "rest" || event.type === "chord");
         const label = element("span", annotation?.type === "rest" ? "rest" : annotation?.chord, "tab-annotation");
         label.dataset.tick = tick;
+        if (annotation?.type === "chord" && track.instrument === "guitar") {
+          label.dataset.chord = "true";
+          label.onclick = event => {
+            event.stopPropagation();
+            showChord(label,annotation.chord,{frets:annotation.frets,seek:()=>attempt(()=>seekToTick(tick))});
+          };
+        }
         system.append(label);
       }
       for (const [index, pitch] of track.tuning.entries()) {
@@ -323,7 +331,7 @@ export function createTabTrainer(panel) {
       cell.tabIndex = 0;
       cell.setAttribute("role", "button");
       cell.addEventListener("keydown", event => {
-        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); attempt(() => seekToTick(Number(cell.dataset.tick))); }
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); cell.click(); }
       });
     }
     return card;
