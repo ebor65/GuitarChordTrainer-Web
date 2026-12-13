@@ -1,23 +1,38 @@
-Title: Stand by Me
+Title: Stand By Me
 Artist: Ben E. King
-Key: G
+Key: A
 Tuning: E A D G B E
 Capo: None
 Meter: 4/4
-BPM: 92
+BPM: 120
 Subdivision: straight
-Timing: Simplified chord-only practice arrangement in G — partial progression, no lyrics; not a complete song
-Pattern Main: D - D - D - D -
-Chart URL: https://www.justinguitar.com/songs/ben-e-king-stand-by-me-chords-tabs-guitar-lesson-bs-323
+Timing: Expanded chord-only practice arrangement based on supplied chart; approximate chord timing
+Pattern Main: D - D U - U D U
 
 [Intro]
-[G] [G] [Em] [Em]
-[C] [D] [G] [G]
+[A] [A] [F#m] [F#m] [D] [E] [A] [A]
 
-[Verse]
-[G] [G] [Em] [Em]
-[C] [D] [G] [G]
+[Verse 1]
+[A] [A] [F#m] [F#m] [D] [E] [A] [A]
+[A] [A] [F#m] [F#m] [D] [E] [A] [A]
 
 [Chorus]
-[G] [G] [Em] [Em]
-[C] [D] [G] [G]
+[A] [A] [F#m] [F#m] [D] [E] [A] [A]
+
+[Verse 2]
+[A] [A] [F#m] [F#m] [D] [E] [A] [A]
+[A] [A] [F#m] [F#m] [D] [E] [A] [A]
+
+[Chorus]
+[A] [A] [F#m] [F#m] [D] [E] [A] [A]
+
+[Strings Solo]
+[A] [A] [F#m] [F#m] [D] [E] [A] [A]
+[A] [A] [F#m] [F#m] [D] [E] [A] [A]
+
+[Chorus]
+[A] [A] [F#m] [F#m] [D] [E] [A] [A]
+[A] [A] [F#m] [F#m]
+
+[Outro]
+[D] [E] [A] [A]
