@@ -159,8 +159,72 @@ function arpeggioDocument([id,title,key,progression,mode,bpm,notes]) {
  return {...doc,meta:{...doc.meta,tags:["Arpeggio","Fingerpicking"],difficulty:["alternating","mixed"].includes(mode)?"Intermediate":"Starter",notes:notes+" Chords: "+bars.join(" | ")}};
 }
 
-const legacyExercises = exercises.filter(item => !scaleStudies.some(study => study.id === item[0]) && !triadStudies.some(study => study.id === item[0]) && !arpStudies.some(study => study[0] === item[0]));
+
+/* Original blues and rock studies. All times are in quarter-note units. */
+const bluesForm = ["I","I","I","I","IV","IV","I","I","V","IV","I","V"];
+const bluesStudies = [
+ ["blues-12-a","12-bar blues in A — shuffle rhythm","A",72,"Blues","Starter","Play the root/fifth and root/sixth dyads with a long-short shuffle. The last V bar leads back to I."],
+ ["blues-12-e","12-bar blues in E — shuffle rhythm","E",76,"Blues","Starter","Keep the lower string steady. The final B bar leads back to E."],
+ ["blues-shuffle","Blues shuffle — A and D","A",65,"Blues","Starter","Count triplets: play on the first and third subdivisions of each beat."],
+ ["blues-slow","Slow blues — phrasing in A","Am",55,"Blues","Starter","Leave space between phrases; hold the longer notes."],
+ ["blues-turnaround","Blues turnaround — E","E",66,"Blues","Intermediate","Descending chromatic bass notes with an E pedal, then B5 to lead back to E."],
+ ["blues-response","Blues call and response — A","Am",65,"Blues","Intermediate","Play a two-bar question and a two-bar answer, then repeat with variation."],
+ ["riff-blues","Blues-rock pentatonic riff — A","Am",80,"Blues Rock","Starter","Use alternate picking and let the rests remain silent."],
+ ["blues-double-stops","Blues-rock double stops — A","Am",75,"Blues Rock","Intermediate","Pick both strings together. These double stops use A minor pentatonic tones."],
+ ["riff-rock","Power-chord progression — E G A","E",78,"Hard Rock","Starter","Move the two-note power-chord shape and mute unused strings."],
+ ["rock-palm-mute","Hard rock — palm-muted pulse","E",80,"Hard Rock","Intermediate","Lightly palm mute the repeated low E attacks; accents are open power chords. Audio muting is an approximation."],
+ ["rock-alternate-pick","Hard rock — sixteenth-note alternate picking","Em",65,"Hard Rock","Intermediate","Use D U alternation at an even sixteenth-note pulse."],
+ ["rock-syncopation","Hard rock — syncopated power chords","E",82,"Hard Rock","Intermediate","Count every eighth note, including rests; emphasize offbeat attacks."]
+];
+function bluesRockDocument([id,title,key,bpm,topic,difficulty,notes]){
+ const events=[], sections=[];
+ const add=(bar,slot,duration,pos,flags="")=>events.push("@"+(bar*96+slot)+"/24 "+duration+"/24 "+pos+(flags?" "+flags:""));
+ // One bar = 96 local units, a quarter = 24. Shuffle attacks use 16+8.
+ const pair=(s,f,upper)=>s+":"+f+" "+(s-1)+":"+upper;
+ const boogie=(bar,s,f)=>{for(let beat=0;beat<4;beat++){const p=pair(s,f,f+2+(beat%2)*2);add(bar,beat*24,16,p);add(bar,beat*24+16,8,p);}};
+ const shapesA={I:[5,0],IV:[4,0],V:[5,2]},shapesE={I:[6,0],IV:[5,0],V:[5,2]};
+ const riffBar=(bar,pattern,unit=12)=>{if(pattern.length*unit!==96)throw Error("Invalid bar "+id);pattern.forEach((p,i)=>{if(p!=="rest")add(bar,i*unit,unit,p);else add(bar,i*unit,unit,"rest");});};
+ const phrase=(bar,items)=>{let slot=0;for(const [p,d] of items){add(bar,slot,d,p);slot+=d;}if(slot!==96)throw Error("Invalid phrase "+id);};
+ let bars=8;
+ if(id==="blues-12-a"||id==="blues-12-e"){
+  bars=12;const shapes=id.endsWith("-a")?shapesA:shapesE;
+  // A blues V is E, on low E; E blues V is B, on A2.
+  if(id.endsWith("-a"))shapes.V=[6,0];
+  bluesForm.forEach((degree,bar)=>boogie(bar,...shapes[degree]));
+  sections.push("Section 0 I — opening","Section 16 IV — middle","Section 32 V — turnaround");
+ }else if(id==="blues-shuffle"){
+  for(let b=0;b<bars;b++)boogie(b,...(b%4<2?[5,0]:[4,0]));
+ }else if(id==="blues-slow"){
+  const p=[[["4:7",24],["3:5",24],["3:7",24],["rest",24]],[["2:5",48],["3:7",24],["rest",24]],[["3:5",24],["4:7",48],["rest",24]],[["5:7",24],["6:8",24],["6:5",48]]];
+  for(let b=0;b<bars;b++)phrase(b,p[b%4]);
+ }else if(id==="blues-turnaround"){
+  for(let b=0;b<bars;b++){if(b%4===2)riffBar(b,["4:2 1:0","4:1 1:0","4:0 1:0","5:4 1:0"],24);else if(b%4===3)riffBar(b,["5:2 4:4","rest","5:2 4:4","rest"],24);else boogie(b,6,0);}
+ }else if(id==="blues-response"){
+  const p=["6:5 6:8 5:5 5:7 rest 4:5 4:7 rest","3:5 3:7 2:5 rest 3:7 3:5 4:7 rest","2:8 2:5 3:7 3:5 rest 4:7 4:5 rest","5:7 5:6 5:5 6:8 6:5 rest rest rest"];
+  for(let b=0;b<bars;b++)riffBar(b,p[b%4].split(" "));
+  sections.push("Section 0 Question","Section 8 Answer","Section 16 Question repeat","Section 24 Answer repeat");
+ }else if(id==="riff-blues"){
+  const p=["6:5 6:8 5:5 5:6 5:7 rest 4:5 4:7","3:5 3:7 2:5 rest 3:7 3:5 4:7 rest","6:5 6:8 5:5 5:7 4:5 4:7 3:5 rest","3:7 3:5 4:7 4:5 5:7 5:5 6:8 6:5"];
+  for(let b=0;b<bars;b++)riffBar(b,p[b%4].split(" "));
+ }else if(id==="blues-double-stops"){
+  const p=[["3:5 2:5","rest","3:7 2:8","rest"],["2:5 1:5","rest","2:8 1:8","rest"],["3:5 2:5","3:7 2:8","3:5 2:5","rest"],["4:7 3:5","rest","4:7 3:5","rest"]];
+  for(let b=0;b<bars;b++)riffBar(b,p[b%4],24);
+ }else if(id==="riff-rock"){
+  for(let b=0;b<bars;b++){const f=[0,3,5,0][b%4],p=pair(6,f,f+2);riffBar(b,[p,"rest",p,p,"rest",p,"rest",p]);}
+ }else if(id==="rock-palm-mute"){
+  for(let b=0;b<bars;b++){const f=[0,3,5,0][b%4];for(let i=0;i<8;i++){if(i===0||i===4)add(b,i*12,12,pair(6,f,f+2),"accent");else add(b,i*12,12,"6:"+f,"mute");}}
+ }else if(id==="rock-alternate-pick"){
+  const p=["6:0","6:3","6:0","5:2","6:0","5:0","5:2","5:5","4:2","5:5","5:2","5:0","6:3","6:0","6:3","6:0"];
+  for(let b=0;b<bars;b++)riffBar(b,p,6);
+ }else if(id==="rock-syncopation"){
+  for(let b=0;b<bars;b++){const f=[0,3,5,0][b%4],p=pair(6,f,f+2);riffBar(b,["rest",p,p,"rest",p,"rest","rest",p]);}
+ }else throw Error("Unknown rock study");
+ const doc=parseTab(["Title: "+title,"Key: "+key,"BPM: "+bpm,"Meter: 4/4","Length: "+bars*4,...sections,"Track lead guitar",...events].join("\n"),"builtin-"+id);
+ return {...doc,meta:{...doc.meta,tags:["Riffs",topic],difficulty,notes}};
+}
+
+const legacyExercises = exercises.filter(item => !scaleStudies.some(study => study.id === item[0]) && !triadStudies.some(study => study.id === item[0]) && !arpStudies.some(study => study[0] === item[0]) && !bluesStudies.some(study => study[0] === item[0]));
 export const exerciseDocuments = legacyExercises.map(([id, title, topic, instrument, notes]) => {
   const events = notes.split(" ").map((note, index) => "@" + index + "/2 1/2 " + note.replaceAll("+", " "));
   return parseTab(["Title: " + title, "BPM: 72", "Meter: 4/4", "Track lead " + instrument, ...events].join("\n"), "builtin-" + id);
-}).map((doc, index) => ({ ...doc, meta: { ...doc.meta, tags: [legacyExercises[index][2]], difficulty: "Starter" } })).concat(scaleStudies.map(scaleDocument),triadStudies.map(triadDocument),arpStudies.map(arpeggioDocument));
+}).map((doc, index) => ({ ...doc, meta: { ...doc.meta, tags: [legacyExercises[index][2]], difficulty: "Starter" } })).concat(scaleStudies.map(scaleDocument),triadStudies.map(triadDocument),arpStudies.map(arpeggioDocument),bluesStudies.map(bluesRockDocument));
