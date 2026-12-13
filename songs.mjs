@@ -361,7 +361,24 @@ export function createSongPractice(container, beforeStart, openTab, personal = [
     pendingSlot = null;
     pinned.clear(); pins.replaceChildren();
     rows = renderChart(song, sheet, false, {seek:seekSlot,pin});
-    sheet.prepend(pins);
+    const overview=node("details","","practice-chord-overview");
+    overview.open=true;
+    overview.append(node("summary","Chords used in this song"));
+    const gallery=node("div","","practice-chord-gallery");
+    const unique=new Set();
+    for(const event of song.changes) {
+      if(unique.has(event.chord))continue;
+      unique.add(event.chord);
+      const diagram=chordDiagram(event.chord);
+      if(!diagram)continue;
+      const button=node("button","","practice-chord-thumb");
+      button.type="button";
+      button.append(node("strong",event.symbol??event.chord),diagram);
+      button.onclick=()=>showChord(button,event.chord,{label:event.symbol??event.chord,pin,seek:()=>seekSlot(event.slot)});
+      gallery.append(button);
+    }
+    overview.append(gallery);
+    sheet.prepend(overview,pins);
     sheet.scrollTop = 0;
     activeRow = -1;
     patternPicker.replaceChildren(...song.patterns.map(({ name }) => new Option(name, name)));
