@@ -68,6 +68,16 @@ export function createTabTrainer(panel) {
   function resetFilters() { search.value=category.value=instrument.value=difficulty.value=""; }
 
   const bpm = get("bpm");
+  const soundLabel = element("label", "Guitar sound");
+  const soundMode = element("select");
+  soundMode.replaceChildren(new Option("Natural / samples", "natural"), new Option("Synth / offline fallback", "synth"));
+  try { soundMode.value = localStorage.getItem("gct-tab-guitar-sound") === "synth" ? "synth" : "natural"; } catch {}
+  soundLabel.append(soundMode);
+  bpm.closest("label").after(soundLabel);
+  soundMode.onchange = () => {
+    transport.stop();
+    try { localStorage.setItem("gct-tab-guitar-sound",soundMode.value); } catch {}
+  };
   const finishPerformance = setupPerformance(player, get("performance"));
   let library = [];
   let libraryError;
@@ -333,7 +343,7 @@ export function createTabTrainer(panel) {
       const repeats = get("repeat-count").valueAsNumber;
       if (get("loop").checked && (!Number.isInteger(repeats) || repeats < 0 || repeats > 999)) throw new Error("Enter a repeat count from 0 to 999.");
       const loop = get("loop").checked && (repeats || true);
-      void transport.start(new DocumentTimeline(doc, from, to, loop, get("count").checked), bpm.valueAsNumber, { mix: mixer() });
+      void transport.start(new DocumentTimeline(doc, from, to, loop, get("count").checked), bpm.valueAsNumber, { mix: mixer(), synthesized: soundMode.value === "synth" });
     } catch (error) { announce(error.message); }
   }
 
@@ -359,7 +369,7 @@ export function createTabTrainer(panel) {
         if (frame && track) frame.notes = frame.notes.filter(note => note.track === track);
         return frame;
       };
-      void transport.start(line, bpm.valueAsNumber || doc.tempos[0].bpm, { mix: { ...mixer(), click: false }, preview: true });
+      void transport.start(line, bpm.valueAsNumber || doc.tempos[0].bpm, { mix: { ...mixer(), click: false }, synthesized: soundMode.value === "synth", preview: true });
     }
   }
 
