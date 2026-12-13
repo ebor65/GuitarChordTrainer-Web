@@ -6,7 +6,7 @@ Capo: None
 Meter: 4/4
 BPM: 76
 Subdivision: straight
-Timing: Simplified chord-only practice arrangement
+Timing: Simplified chord-only practice arrangement — partial progression, no lyrics; not a complete song
 Pattern Main: D - D U - U D U
 Chart URL: https://www.justinguitar.com/songs/the-beatles-let-it-be-chords-tabs-guitar-lesson-bs-910
 
