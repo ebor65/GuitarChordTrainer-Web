@@ -9,8 +9,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=25">
-  <script type="module" src="./app.mjs?v=25"></script>
+  <link rel="stylesheet" href="./styles.css?v=26">
+  <script type="module" src="./app.mjs?v=26"></script>
 </head>
 <body>
   <header class="masthead">
@@ -135,6 +135,8 @@
           <label>Song <select id="song-picker"></select></label>
           <button type="button" id="song-tab">Open in TAB</button>
           <button type="button" id="song-add">Add song</button>
+          <label>Import song files <input id="song-import-files" type="file" accept=".txt,.cho,.chopro,.pro,.json,text/plain,application/json" multiple></label>
+          <button type="button" id="song-export-library">Export all personal songs</button>
           <label class="personal-song-import">Install personal song <input id="song-personal-file" type="file" accept=".json,application/json"></label>
           <button type="button" id="song-edit" disabled>Customize copy</button>
         </div>
@@ -368,7 +370,9 @@ Pattern Mode: Restart On Chord
           <p>Open the app online once so it can cache the practice screens and sample sounds. If the installed app looks stale, open it online and use Update available when prompted.</p>
         </details>
         <details>
-          <summary>Backup and restore</summary>
+          <summary>Backup and restore · v26</summary>
+          <p id="backup-last" class="message"></p>
+          <p class="message">Save a dated backup to your cloud drive after changing your library. Import song files in Songs for individual charts or exported song collections.</p>
           <div class="rhythm-options">
             <button type="button" id="backup-download">Download backup</button>
             <label>Choose backup <input type="file" id="backup-file" accept=".json,application/json"></label>
