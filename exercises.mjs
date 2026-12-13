@@ -65,7 +65,60 @@ function scaleDocument(study) {
   return {...doc,meta:{...doc.meta,tags:["Scales","Pentatonic"],difficulty:study.id.includes("connect")||study.id.includes("groups")?"Intermediate":"Starter",notes:study.notes}};
 }
 
-export const exerciseDocuments = exercises.filter(item => !scaleStudies.some(study => study.id === item[0])).map(([id, title, topic, instrument, notes]) => {
+
+/* GBE triads: generate compact playable shapes and verify inversion by
+   sounding pitch, not by fret order. Each bar is a complete triad study. */
+const triadRoots = {C:0,D:2,E:4,G:7,A:9};
+const triadTuning = [55,59,64];
+const mod12 = n => (n+120)%12;
+function triadShape(root, minor, inversion, near=5) {
+  const tones = [root,mod12(root+(minor?3:4)),mod12(root+7)];
+  const order = [0,1,2].map(i=>tones[(i+inversion)%3]);
+  const choices = [];
+  for(let g=0;g<=17;g++) for(let b=0;b<=17;b++) for(let e=0;e<=17;e++){
+    const shape=[g,b,e], pitches=shape.map((f,i)=>f+triadTuning[i]);
+    if(Math.max(...shape)-Math.min(...shape)>4 || pitches[0]>=pitches[1] || pitches[1]>=pitches[2]) continue;
+    if(pitches.every((p,i)=>mod12(p)===order[i])) choices.push(shape);
+  }
+  choices.sort((a,b)=>a.reduce((s,f)=>s+Math.abs(f-near),0)-b.reduce((s,f)=>s+Math.abs(f-near),0));
+  if(!choices.length) throw Error("No triad voicing");
+  return choices[0];
+}
+const triadSpec = (name,minor=false,inversion=0,near=5)=>({name,minor,inversion,near});
+const inversionNames = ["root position","first inversion","second inversion"];
+const triadStudies = [
+  ...[false,true].flatMap(minor=>[0,1,2].map(inversion=>({
+    id:"triad-"+(minor?"minor":"major")+"-"+inversion,
+    title:(minor?"Minor":"Major")+" GBE triads — "+inversionNames[inversion],
+    key:minor?"Am":"C", chords:["C","G","D","A","E","A","G","C"].map(n=>triadSpec(n,minor,inversion)),
+    notes:"Play only G, B and high E. Listen for the lowest note. Keep the shape relaxed; target 90 BPM.",
+  }))),
+  {id:"triads",title:"C major and A minor — all GBE inversions",key:"C",chords:[0,1,2,2,1,0,0,0].map((inv,i)=>triadSpec(i%2?"A":"C",i%2===1,inv)),notes:"Compare C major (C E G) with A minor (A C E). Name the bass note of each triad."},
+  {id:"triad-g-progression",title:"GBE triads — G major I V vi IV",key:"G",chords:[triadSpec("G",false,1),triadSpec("D",false,0),triadSpec("E",true,0),triadSpec("C",false,0),triadSpec("G",false,2),triadSpec("D",false,0),triadSpec("E",true,1),triadSpec("C",false,0)],notes:"Practice the four-chord sequence twice, keeping the notes close together."},
+  {id:"triad-voice-leading",title:"GBE triads — close voice leading in C",key:"C",chords:[triadSpec("C",false,1),triadSpec("G",false,0),triadSpec("A",true,0),{name:"F",minor:false,inversion:1,near:5},triadSpec("C",false,1),triadSpec("G",false,0),{name:"F",minor:false,inversion:1,near:5},triadSpec("C",false,1)],notes:"Keep common tones under the same finger when possible. Move each voice independently."},
+  {id:"triad-arpeggios",title:"GBE triads — picked inversions",key:"Am",chords:[triadSpec("A",true,0),triadSpec("A",true,1),triadSpec("A",true,2),triadSpec("C",false,0),triadSpec("C",false,1),triadSpec("C",false,2),triadSpec("E",false,1),triadSpec("A",true,0)],picked:true,notes:"Pick G B E B, then G B E B again. Listen for the three chord tones separately; target 90 BPM."},
+];
+function triadDocument(study) {
+  const events=[], descriptions=[];
+  const roots={...triadRoots,B:11,F:5};
+  study.chords.forEach((c,bar)=>{
+    const root=roots[c.name], shape=triadShape(root,c.minor,c.inversion,c.near);
+    const expected=[root,mod12(root+(c.minor?3:4)),mod12(root+7)];
+    const pitches=shape.map((f,i)=>mod12(f+triadTuning[i]));
+    if(new Set(pitches).size!==3 || !pitches.every(p=>expected.includes(p)) || pitches[0]!==expected[c.inversion]) throw Error("Invalid triad "+study.id);
+    const pos=shape.map((f,i)=>(3-i)+":"+f);
+    const name=c.name+(c.minor?"m":"");
+    const names=["C","C#","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
+    descriptions.push(name+" ("+inversionNames[c.inversion]+"; "+pitches.map(p=>names[p]).join("-")+")");
+    if(study.picked) [0,1,2,1,0,1,2,1].forEach((s,i)=>events.push("@"+(bar*8+i)+"/2 1/2 "+pos[s]));
+    else [0,2].forEach(beat=>events.push("@"+(bar*4+beat)+" 2 "+pos.join(" ")));
+  });
+  const doc=parseTab(["Title: "+study.title,"Key: "+study.key,"BPM: 60","Meter: 4/4","Length: "+study.chords.length*4,"Track lead guitar",...events].join("\n"),"builtin-"+study.id);
+  return {...doc,meta:{...doc.meta,tags:["Triads","GBE"],difficulty:study.id==="triad-voice-leading"||study.picked?"Intermediate":"Starter",notes:study.notes+" Bars: "+descriptions.join("; ")}};
+}
+
+const legacyExercises = exercises.filter(item => !scaleStudies.some(study => study.id === item[0]) && !triadStudies.some(study => study.id === item[0]));
+export const exerciseDocuments = legacyExercises.map(([id, title, topic, instrument, notes]) => {
   const events = notes.split(" ").map((note, index) => "@" + index + "/2 1/2 " + note.replaceAll("+", " "));
   return parseTab(["Title: " + title, "BPM: 72", "Meter: 4/4", "Track lead " + instrument, ...events].join("\n"), "builtin-" + id);
-}).map((doc, index) => ({ ...doc, meta: { ...doc.meta, tags: [exercises.filter(item => !scaleStudies.some(study => study.id === item[0]))[index][2]], difficulty: "Starter" } })).concat(scaleStudies.map(scaleDocument));
+}).map((doc, index) => ({ ...doc, meta: { ...doc.meta, tags: [legacyExercises[index][2]], difficulty: "Starter" } })).concat(scaleStudies.map(scaleDocument),triadStudies.map(triadDocument));
