@@ -51,7 +51,10 @@ export function createTransport({ onFrame, onState, onError, contextFactory } = 
       const audio = new RhythmAudio(context, synthesized);
       current.audio = audio;
       if (timeline.song) await audio.prepare(timeline.song, current.load.signal);
-      else audio.prepareTracks(timeline.doc.tracks);
+      else {
+        audio.prepareTracks(timeline.doc.tracks);
+        await audio.prepareTabSamples(timeline, current.load.signal);
+      }
       if (session !== current) return;
       current.clock = new RhythmClock(timeline, context.currentTime + 0.07, bpm);
       audio.mix(mix ?? { click: true, volume: 0.65, guitar: true });
