@@ -1,4 +1,6 @@
 import { chordDiagram, showChord } from "./practice-chords.mjs";
+import { arrangement, RhythmTimeline } from "./rhythm.mjs";
+import { createTransport } from "./transport.mjs";
 import { songDocument } from "./music-document.mjs";
 import { formatPattern, gridOptions, meterKey, slotLabel, strokeAt } from "./rhythm.mjs";
 import { createRhythmPanel } from "./rhythm-ui.mjs";
@@ -217,6 +219,11 @@ export function createSongPractice(container, beforeStart, openTab, personal = [
   let rows = { chords: [], phrases: [] };
   let activeRow = -1;
   let pendingSlot = null;
+  let patternButton;
+  const patternTransport=createTransport({
+    onState(state) { if(patternButton) patternButton.textContent=state==="stopped"?"Listen to pattern":"Stop pattern"; },
+    onError(message) { get("status").textContent=message; }
+  });
   const pinned = new Map();
   const pins = node("div","","practice-chord-pins");
   function pin(name,frets,label) {
@@ -378,7 +385,39 @@ export function createSongPractice(container, beforeStart, openTab, personal = [
       gallery.append(button);
     }
     overview.append(gallery);
-    sheet.prepend(overview,pins);
+    patternTransport.stop();
+    const rhythmPreview=node("details","","practice-pattern-overview");
+    rhythmPreview.open=true;
+    rhythmPreview.append(node("summary","Strumming patterns"));
+    const patternSelect=node("select");
+    patternSelect.setAttribute("aria-label","Pattern to preview");
+    patternSelect.replaceChildren(...song.patterns.map(p=>new Option(p.name,p.name)));
+    patternSelect.value=song.defaultPattern;
+    const patternGrid=node("div","","practice-pattern-grid");
+    function renderPattern() {
+      const pattern=song.patterns.find(p=>p.name===patternSelect.value)?.value??song.pattern;
+      patternGrid.replaceChildren(...Array.from({length:Math.max(song.barSlots,pattern.length)},(_,i)=>{
+        const cell=node("span","","practice-pattern-cell");
+        const stroke=pattern[i%pattern.length];
+        cell.append(node("strong",({"D":"↓","U":"↑","Ð":"↓","Ú":"↑","X":"×","×":"×","-":"–"})[stroke]??stroke),node("small",song.grid.labels[i%song.barSlots]));
+        return cell;
+      }));
+      return pattern;
+    }
+    patternSelect.onchange=()=>{patternTransport.stop();renderPattern();};
+    patternButton=node("button","Listen to pattern");
+    patternButton.type="button";
+    patternButton.onclick=()=>{
+      if(patternTransport.timeline){patternTransport.stop();return;}
+      const pattern=renderPattern();
+      const chord=song.changes[0].chord;
+      const length=Math.ceil(Math.max(song.barSlots,pattern.length)/song.barSlots)*song.barSlots;
+      const demo=arrangement(pattern,[{slot:0,chord}],song.meter,{kind:song.kind,endSlot:length});
+      void patternTransport.start(new RhythmTimeline(demo,0,length,true,false),controls.config().bpm,{mix:{click:false,volume:.65,guitar:true}});
+    };
+    rhythmPreview.append(patternSelect,patternGrid,patternButton);
+    renderPattern();
+    sheet.prepend(overview,rhythmPreview,pins);
     sheet.scrollTop = 0;
     activeRow = -1;
     patternPicker.replaceChildren(...song.patterns.map(({ name }) => new Option(name, name)));
