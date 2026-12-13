@@ -399,11 +399,25 @@ export function createTabTrainer(panel) {
     const positions = stepPositions;
     const display = Math.max(bar.tick, positions.findLast(tick => tick <= cursor) ?? 0,
       bar.tick + Math.floor((cursor - bar.tick) / bar.pulse) * bar.pulse);
-    if (display !== displayedTick) {
-      sheet.querySelectorAll(".tab-current").forEach(node => node.classList.remove("tab-current"));
-      sheet.querySelectorAll('[data-tick="' + display + '"]').forEach(node => node.classList.add("tab-current"));
-      displayedTick = display;
+    const system = sheet.children[index]?.querySelector(".tab-system");
+    if (system) {
+      let line = sheet.querySelector(".tab-playhead");
+      if (!line) { line = element("div", "", "tab-playhead"); line.setAttribute("aria-hidden", "true"); }
+      if (line.parentNode !== system) system.append(line);
+      const beats = [...system.querySelectorAll(".tab-beat")];
+      const first = beats.findLast(node => Number(node.dataset.tick) <= cursor) ?? beats[0];
+      const next = beats.find(node => Number(node.dataset.tick) > cursor);
+      const bounds = system.getBoundingClientRect();
+      if (first) {
+        const rect = first.getBoundingClientRect();
+        const x = rect.left + rect.width / 2 - bounds.left;
+        const end = next ? next.getBoundingClientRect().left + next.getBoundingClientRect().width / 2 - bounds.left : bounds.width;
+        const endTick = next ? Number(next.dataset.tick) : bar.end;
+        const fraction = Math.max(0, Math.min(1, (cursor - Number(first.dataset.tick)) / Math.max(1, endTick - Number(first.dataset.tick))));
+        line.style.left = (x + (end-x)*fraction) + "px";
+      }
     }
+    displayedTick = display;
     const text = pulse?.countIn ? "Count-in" : "Bar " + (timeline.bars.indexOf(bar) + 1) +
       " · Beat " + (Math.floor((cursor - bar.tick) / bar.pulse) + 1);
     if (get("position").textContent !== text) get("position").textContent = text;
