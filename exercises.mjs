@@ -266,8 +266,50 @@ function techniqueDocument([id,title,key,bpm,difficulty,notes,phrase]){
  return {...doc,meta:{...doc.meta,tags:["Techniques","Riffs"],difficulty,notes:notes+" Audio is a synthesized approximation: h/p use a softer attack; slides and bends glide in pitch; vibrato modulates pitch."}};
 }
 
-const legacyExercises = exercises.filter(item => !scaleStudies.some(study => study.id === item[0]) && !triadStudies.some(study => study.id === item[0]) && !arpStudies.some(study => study[0] === item[0]) && !bluesStudies.some(study => study[0] === item[0]));
+
+/* Bass studies: standard four-string EADG tuning, string 1 is G.
+   Each cell is an explicit attack or rest on a quarter/eighth-note grid. */
+const bassStudies = [
+ ["bass-roots","Bass — roots, fifths and octaves","A",60,"Starter","A, D, E and A. Play root, fifth, octave, fifth. Alternate index and middle fingers.",
+ ["3:0 2:2 1:2 2:2","2:0 1:2 1:7 1:2","4:0 3:2 2:2 3:2","3:0 2:2 1:2 2:2"],1],
+ ["bass-root-groove","Bass — root-note chord changes","C",65,"Starter","Follow C G Am F; four quarter notes per chord. Keep each attack even.",
+ ["3:3 3:3 3:3 3:3","4:3 4:3 4:3 4:3","3:0 3:0 3:0 3:0","4:1 4:1 4:1 4:1"],1],
+ ["bass-pentatonic","Bass — A minor pentatonic","Am",60,"Starter","Ascend A C D E G A, descend, then repeat. Shift only when necessary.",
+ ["4:5 4:8 3:5 3:7 2:5 2:7 2:5 3:7","3:5 4:8 4:5 rest 3:0 3:3 2:0 2:2","1:0 1:2 1:0 2:2 2:0 3:3 3:0 rest","3:0 3:3 2:0 2:2 1:0 2:2 3:3 3:0"],0.5],
+ ["bass-blues-scale","Bass — A blues scale","Am",65,"Starter","The added E-flat is the blue note. Hear the tension resolving to E or D.",
+ ["4:5 4:8 3:5 3:6 3:7 2:5 2:7 2:5","3:7 3:6 3:5 4:8 4:5 rest 4:5 rest","3:0 3:3 2:0 2:1 2:2 1:0 1:2 1:0","2:2 2:1 2:0 3:3 3:0 rest 3:0 rest"],0.5],
+ ["bass-walk","Bass — 12-bar walking blues in A","A",72,"Intermediate","Four quarter notes per bar. Outline A7 D7 E7 using root, third, fifth and flat seventh. Last bar leads back to A.",
+ ["3:0 3:4 2:2 2:5","3:0 3:4 2:2 2:5","3:0 3:4 2:2 2:5","3:0 3:4 2:2 2:5","2:0 2:4 1:2 1:5","2:0 2:4 1:2 1:5","3:0 3:4 2:2 2:5","3:0 3:4 2:2 2:5","4:0 4:4 3:2 3:5","2:0 2:4 1:2 1:5","3:0 3:4 2:2 2:5","4:0 4:4 3:2 3:5"],1],
+ ["bass-groove","Bass — eighth-note rock groove","Em",80,"Starter","Keep the eighth-note pulse through rests; mute unused strings.",
+ ["4:0 4:0 rest 4:0 3:2 4:0 4:3 rest","4:3 4:3 rest 4:3 3:5 4:3 4:5 rest","3:0 3:0 rest 3:0 2:2 3:0 3:3 rest","4:0 4:0 3:2 4:0 4:3 4:0 rest 4:0"],0.5],
+ ["bass-syncopation","Bass — syncopated groove in Am","Am",70,"Intermediate","Count 1 and 2 and 3 and 4 and. Keep the offbeat attacks precise.",
+ ["3:0 rest 3:0 3:3 rest 2:2 rest 3:0","rest 3:0 2:0 rest 2:2 2:0 rest 3:3","3:0 rest 3:3 2:0 rest 2:2 rest 1:0","1:2 rest 1:0 2:2 rest 2:0 3:3 3:0"],0.5],
+ ["bass-shuffle","Bass — shuffle blues in E","E",70,"Intermediate","Use a 2:1 long-short subdivision. Follow E A B in the 12-bar blues form.",[],0.5]
+];
+function bassStudyDocument([id,title,key,bpm,difficulty,notes,patterns,unit]){
+ const events=[],sections=[];
+ let bars=patterns.length===12?12:8;
+ if(id==="bass-shuffle"){
+  bars=12;
+  const roots={I:["4:0","4:4","3:2","3:4"],IV:["3:0","3:4","2:2","2:4"],V:["3:2","3:6","2:4","2:6"]};
+  bluesForm.forEach((degree,b)=>roots[degree].forEach((p,q)=>{
+   events.push("@"+(b*12+q*3)+"/3 2/3 "+p,"@"+(b*12+q*3+2)+"/3 1/3 "+p);
+  }));
+ }else{
+  for(let b=0;b<bars;b++){
+   const path=patterns[b%patterns.length].split(" ");
+   if(path.length*unit!==4)throw Error("Invalid bass bar "+id);
+   path.forEach((p,i)=>events.push("@"+(b*4+i*unit)+" "+unit+" "+p));
+  }
+ }
+ if(bars===12)sections.push("Section 0 I — opening","Section 16 IV — middle","Section 32 V — turnaround");
+ else sections.push("Section 0 First phrase","Section 16 Repeat");
+ const doc=parseTab(["Title: "+title,"Key: "+key,"BPM: "+bpm,"Meter: 4/4","Length: "+bars*4,...sections,"Track lead bass Bass",...events].join("\n"),"builtin-"+id);
+ return {...doc,meta:{...doc.meta,tags:["Bass",id.includes("blues")||id.includes("walk")||id.includes("shuffle")?"Blues":"Bass technique"],difficulty,notes}};
+}
+
+const legacyExercises = exercises.filter(item => !scaleStudies.some(study => study.id === item[0]) && !triadStudies.some(study => study.id === item[0]) && !arpStudies.some(study => study[0] === item[0]) && !bluesStudies.some(study => study[0] === item[0]) && !bassStudies.some(study => study[0] === item[0]));
 export const exerciseDocuments = legacyExercises.map(([id, title, topic, instrument, notes]) => {
   const events = notes.split(" ").map((note, index) => "@" + index + "/2 1/2 " + note.replaceAll("+", " "));
   return parseTab(["Title: " + title, "BPM: 72", "Meter: 4/4", "Track lead " + instrument, ...events].join("\n"), "builtin-" + id);
-}).map((doc, index) => ({ ...doc, meta: { ...doc.meta, tags: [legacyExercises[index][2]], difficulty: "Starter" } })).concat(scaleStudies.map(scaleDocument),triadStudies.map(triadDocument),arpStudies.map(arpeggioDocument),bluesStudies.map(bluesRockDocument),techniqueStudies.map(techniqueDocument));
+}).map((doc, index) => ({ ...doc, meta: { ...doc.meta, tags: [legacyExercises[index][2]], difficulty: "Starter" } })).concat(scaleStudies.map(scaleDocument),triadStudies.map(triadDocument),arpStudies.map(arpeggioDocument),bluesStudies.map(bluesRockDocument),techniqueStudies.map(techniqueDocument),bassStudies.map(bassStudyDocument));
