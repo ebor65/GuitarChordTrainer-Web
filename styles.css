@@ -459,3 +459,14 @@ body:has(#song-performance[open]) { overflow: hidden; }
 #tab-sheet .tab-loop-anchor .tab-loop-marker { background:#297957; color:#fff; }
 @media (min-width:760px) { #tab-sheet { grid-template-columns:repeat(auto-fit,minmax(19rem,1fr)); } }
 @media (max-width:480px) { #tab-sheet { grid-template-columns:1fr; } }
+
+.practice-chord-dialog { max-width:min(90vw,24rem); color:inherit; background:var(--tile); border:1px solid var(--line); border-radius:1rem; padding:1rem; text-align:center; }
+.practice-chord-dialog::backdrop { background:#0008; }
+.practice-chord-svg { display:block; width: min(100%, 12rem); margin:auto; }
+.practice-chord-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:.5rem; }
+.practice-chord-pins { display:flex; flex-wrap:wrap; gap:.5rem; position:sticky; top:0; z-index:2; background:var(--tile); }
+.practice-chord-pins:empty { display:none; }
+.practice-chord-pin { width:6rem; text-align:center; }
+.practice-chord-pin button { font-size:.75rem; padding:.25rem; }
+.song-fragment [role=button] { cursor:pointer; }
+.song-fragment [role=button]:focus-visible { outline:2px solid currentColor; }
