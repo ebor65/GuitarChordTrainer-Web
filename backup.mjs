@@ -13,7 +13,7 @@ const collections = {
     if (!Array.isArray(run?.pair) || typeof run.date !== "string") throw new Error("Invalid practice run.");
   }],
 };
-const keys = [...Object.keys(collections), "guitar-chord-trainer-song-v1", "guitar-chord-trainer-theme", "gct-wake"];
+const keys = [...Object.keys(collections), "guitar-chord-trainer-song-v1", "guitar-chord-trainer-theme", "gct-wake", "gct-tab-guitar-sound", "gct-tab-bass-sound"];
 
 export function backupData(storage = localStorage) {
   return { version: 1, data: Object.fromEntries(keys.flatMap(key => {
@@ -32,6 +32,11 @@ export function readBackup(source) {
     if (!keys.includes(key) || typeof value !== "string") throw new Error("Unknown or invalid backup item.");
     if (key === "guitar-chord-trainer-theme") {
       if (!["light", "dark"].includes(value)) throw new Error("Invalid theme.");
+      continue;
+    }
+    if (key === "gct-tab-guitar-sound" || key === "gct-tab-bass-sound") {
+      const allowed=key==="gct-tab-guitar-sound"?["natural","synth"]:["deep","electric","tablet"];
+      if(!allowed.includes(value))throw new Error("Invalid instrument sound.");
       continue;
     }
     if (key === "gct-wake") {
