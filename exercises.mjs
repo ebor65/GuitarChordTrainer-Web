@@ -223,8 +223,51 @@ function bluesRockDocument([id,title,key,bpm,topic,difficulty,notes]){
  return {...doc,meta:{...doc.meta,tags:["Riffs",topic],difficulty,notes}};
 }
 
+
+/* Technique studies use the existing timed TAB articulation syntax.
+   Each two-bar phrase is repeated twice. Slides and bends begin at the
+   written fret; hammer-ons and pull-offs mark the destination attack. */
+const techniqueStudies = [
+ ["technique-hammer-on","Hammer-on — clean ascending pairs","Am",55,"Starter",
+  "Pick the first note of each pair only. Hammer the higher fret with the fretting hand. Keep the volume even; target 85 BPM.",
+  ["3:5","3:7 hammer-on","2:5","2:8 hammer-on","1:5","1:8 hammer-on","rest","rest",
+   "4:5","4:7 hammer-on","3:5","3:7 hammer-on","2:5","2:8 hammer-on","rest","rest"]],
+ ["technique-pull-off","Pull-off — controlled descending pairs","Am",55,"Starter",
+  "Fret both notes before picking the higher one. Release with a small sideways motion to sound the lower note; target 85 BPM.",
+  ["1:8","1:5 pull-off","2:8","2:5 pull-off","3:7","3:5 pull-off","rest","rest",
+   "4:7","4:5 pull-off","5:7","5:5 pull-off","6:8","6:5 pull-off","rest","rest"]],
+ ["technique-legato","Legato — hammer-on and pull-off","Am",60,"Intermediate",
+  "Pick only the first note of each three-note group; hammer the second and pull off to the third. Keep all eighth notes even; target 90 BPM.",
+  ["3:5","3:7 hammer-on","3:5 pull-off","rest","2:5","2:8 hammer-on","2:5 pull-off","rest",
+   "1:5","1:8 hammer-on","1:5 pull-off","rest","4:5","4:7 hammer-on","4:5 pull-off","rest"]],
+ ["technique-slide","Slide — ascending and descending","Am",55,"Intermediate",
+  "Pick the starting fret and slide to the target by the next eighth-note position. Keep the finger in contact with the string; target 80 BPM.",
+  ["3:5 slide=2","3:7","3:7 slide=-2","3:5","rest","2:5 slide=3","2:8","rest",
+   "4:5 slide=2","4:7","4:7 slide=-2","4:5","2:8 slide=-3","2:5","rest","rest"]],
+ ["technique-bend","Blues bends — half and whole step","Am",50,"Intermediate",
+  "First match the target pitch by playing it normally. Then bend the lower fret to that pitch without releasing until the note ends. Rest and reset between bends.",
+  ["3:8","rest","3:7 bend=1","rest","2:10","rest","2:8 bend=2","rest",
+   "3:9","rest","3:7 bend=2","rest","1:8","rest","1:7 bend=1","rest"]],
+ ["technique-vibrato","Vibrato — sustained blues notes","Am",55,"Intermediate",
+  "Play the note in tune first. Add controlled, even vibrato without squeezing the neck. Compare a straight held note with vibrato.",
+  ["2:5","2:5 vibrato","3:7","3:7 vibrato","1:5","1:5 vibrato","rest","rest",
+   "4:7","4:7 vibrato","2:8","2:8 vibrato","1:8","1:8 vibrato","rest","rest"]]
+];
+function techniqueDocument([id,title,key,bpm,difficulty,notes,phrase]){
+ const events=[];
+ // Bend/vibrato need enough time for pitch motion: use quarter notes,
+ // other techniques use eighth notes.
+ const unit=id==="technique-bend"||id==="technique-vibrato"?1:0.5;
+ const path=[...phrase,...phrase];
+ path.forEach((item,i)=>events.push("@"+(i*unit)+" "+unit+" "+item));
+ const length=path.length*unit;
+ const doc=parseTab(["Title: "+title,"Key: "+key,"BPM: "+bpm,"Meter: 4/4","Length: "+length,
+  "Section 0 Technique phrase","Section "+(length/2)+" Repeat","Track lead guitar",...events].join("\n"),"builtin-"+id);
+ return {...doc,meta:{...doc.meta,tags:["Techniques","Riffs"],difficulty,notes:notes+" Audio is a synthesized approximation: h/p use a softer attack; slides and bends glide in pitch; vibrato modulates pitch."}};
+}
+
 const legacyExercises = exercises.filter(item => !scaleStudies.some(study => study.id === item[0]) && !triadStudies.some(study => study.id === item[0]) && !arpStudies.some(study => study[0] === item[0]) && !bluesStudies.some(study => study[0] === item[0]));
 export const exerciseDocuments = legacyExercises.map(([id, title, topic, instrument, notes]) => {
   const events = notes.split(" ").map((note, index) => "@" + index + "/2 1/2 " + note.replaceAll("+", " "));
   return parseTab(["Title: " + title, "BPM: 72", "Meter: 4/4", "Track lead " + instrument, ...events].join("\n"), "builtin-" + id);
-}).map((doc, index) => ({ ...doc, meta: { ...doc.meta, tags: [legacyExercises[index][2]], difficulty: "Starter" } })).concat(scaleStudies.map(scaleDocument),triadStudies.map(triadDocument),arpStudies.map(arpeggioDocument),bluesStudies.map(bluesRockDocument));
+}).map((doc, index) => ({ ...doc, meta: { ...doc.meta, tags: [legacyExercises[index][2]], difficulty: "Starter" } })).concat(scaleStudies.map(scaleDocument),triadStudies.map(triadDocument),arpStudies.map(arpeggioDocument),bluesStudies.map(bluesRockDocument),techniqueStudies.map(techniqueDocument));
