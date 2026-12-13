@@ -320,6 +320,31 @@ export function createTabTrainer(panel) {
           system.append(value);
         }
       }
+      system.append(element("span","Rhythm","tab-string"));
+      for (const tick of ordered) {
+        const events=eventGroups.get(tick);
+        const durations=[...new Set(events.filter(e=>e.type==="note"||e.type==="rest").map(e=>e.duration))];
+        const rhythm=element("span","","tab-rhythm");
+        rhythm.dataset.tick=tick;
+        for(const duration of durations) {
+          const rest=events.every(e=>e.type==="rest");
+          const symbols=rest?{384:"𝄻",192:"𝄼",96:"𝄽",48:"𝄾",24:"𝄿"}:{384:"𝅝",192:"𝅗𝅥",96:"♩",48:"♪",24:"𝅘𝅥𝅯",144:"♩.",72:"♪."};
+          const mark=element("span",symbols[duration]??(quarterText(duration)+"q"));
+          mark.title=quarterText(duration)+" quarter notes"+(rest?" rest":"");
+          rhythm.append(mark);
+        }
+        system.append(rhythm);
+      }
+      if(track.events.some(e=>e.type==="chord"&&e.lyrics)) {
+        const lyrics=element("div","","tab-lyrics");
+        lyrics.style.gridColumn="1 / -1";
+        for(const tick of ordered) for(const event of eventGroups.get(tick)) {
+          if(event.type!=="chord"||!event.lyrics)continue;
+          const part=element("button",event.lyrics,"tab-lyric");
+          part.type="button";part.dataset.tick=tick;lyrics.append(part);
+        }
+        if(lyrics.children.length)system.append(lyrics);
+      }
     }
     card.append(system);
     card.addEventListener("click", event => {
