@@ -1,3 +1,4 @@
+import { chordDiagram, showChord } from "./practice-chords.mjs";
 import { songDocument } from "./music-document.mjs";
 import { formatPattern, gridOptions, meterKey, slotLabel, strokeAt } from "./rhythm.mjs";
 import { createRhythmPanel } from "./rhythm-ui.mjs";
@@ -81,7 +82,7 @@ function scheduledPattern(song, row, start, end) {
   return formatPattern(Array.from({ length: end - start }, (_, index) => strokeAt(song, start + index, row)).join(""));
 }
 
-function renderChart(song, target, preview = false) {
+function renderChart(song, target, preview = false, actions = {}) {
   const metadata = song.meta;
   const heading = node("div", "", "song-summary");
   heading.append(node("h3", metadata.title));
@@ -139,7 +140,20 @@ function renderChart(song, target, preview = false) {
         }
         const fragment = node("span", "", "song-fragment");
         const chord = node("strong", song.changes[change].symbol ?? song.changes[change].chord);
-        fragment.append(chord, node("span", text || " "));
+        const lyric = node("span", text || " ");
+        if (!preview) {
+          chord.tabIndex = 0;
+          chord.setAttribute("role","button");
+          const event = song.changes[change];
+          const open = () => showChord(chord, event.chord, {label:event.symbol ?? event.chord, seek:()=>actions.seek?.(event.slot),pin:actions.pin});
+          chord.onclick = open;
+          chord.onkeydown = e => { if (e.key==="Enter"||e.key===" ") {e.preventDefault();open();} };
+          lyric.onclick = () => actions.seek?.(event.slot);
+          lyric.tabIndex = 0;
+          lyric.setAttribute("role","button");
+          lyric.onkeydown = e => {if(e.key==="Enter"||e.key===" "){e.preventDefault();actions.seek?.(event.slot);}};
+        }
+        fragment.append(chord, lyric);
         phrase.append(fragment);
         chords[change] = chord;
         phrases[change] = phrase;
@@ -202,6 +216,24 @@ export function createSongPractice(container, beforeStart, openTab, personal = [
   let countSelections = 0;
   let rows = { chords: [], phrases: [] };
   let activeRow = -1;
+  let pendingSlot = null;
+  const pinned = new Map();
+  const pins = node("div","","practice-chord-pins");
+  function pin(name,frets,label) {
+    if(pinned.has(name)) return;
+    const diagram=chordDiagram(name,frets); if(!diagram)return;
+    const item=node("div","","practice-chord-pin");
+    const remove=node("button",label+" ×");remove.type="button";remove.onclick=()=>{pinned.delete(name);item.remove();};
+    item.append(remove,diagram);pinned.set(name,item);pins.append(item);
+  }
+  function seekSlot(slot) {
+    if(!get("seek-go").disabled) { controls.seek(slot); return; }
+    pendingSlot=slot;
+    seekBar.value=Math.floor(slot/song.barSlots)+1;
+    rows.chords[activeRow]?.classList.remove("active");
+    activeRow=song.changes.findLastIndex(c=>c.slot<=slot);
+    rows.chords[activeRow]?.classList.add("active");
+  }
   get("format").textContent = formatGuide;
 
   const rhythm = get("rhythm");
@@ -258,7 +290,11 @@ export function createSongPractice(container, beforeStart, openTab, personal = [
     read({ pattern }, preview) {
       const arranged = { ...song, pattern };
       const repeat = get("repeat").checked;
-      if (preview || range.value === "all") return { song: arranged, from: 0, to: arranged.slots, loop: !preview && repeat };
+      if (preview || range.value === "all") {
+        const from = preview || repeat ? 0 : (pendingSlot ?? 0);
+        if(!preview) pendingSlot=null;
+        return { song: arranged, from, to: arranged.slots, loop: !preview && repeat };
+      }
       if (range.value !== "bars") {
         const section = song.sections[Number(range.value)];
         return { song: arranged, from: section.start, to: section.end, loop: repeat };
@@ -322,7 +358,10 @@ export function createSongPractice(container, beforeStart, openTab, personal = [
     controls.stop();
     selected = entry.id;
     song = parseSongText(entry.source, entry.fallback);
-    rows = renderChart(song, sheet);
+    pendingSlot = null;
+    pinned.clear(); pins.replaceChildren();
+    rows = renderChart(song, sheet, false, {seek:seekSlot,pin});
+    sheet.prepend(pins);
     sheet.scrollTop = 0;
     activeRow = -1;
     patternPicker.replaceChildren(...song.patterns.map(({ name }) => new Option(name, name)));
