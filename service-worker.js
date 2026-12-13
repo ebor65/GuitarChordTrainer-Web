@@ -8,7 +8,7 @@ const files = [
   "./index.html", "./styles.css?v=22", "./app.mjs?v=22", "./music.mjs",
   ...guitarFiles.map((name) => guitarDirectory + name),
   "./voicings.mjs", "./backup.mjs", "./exercises.mjs", "./pattern-library.mjs", "./music-time.mjs", "./music-document.mjs", "./transport.mjs", "./tab-format.mjs", "./tab-library.mjs", "./tab-trainer.mjs", "./performance.mjs",
-  "./capture.mjs", "./tuner.mjs", "./songs.mjs", "./song-format.mjs", "./assets/songs/dream-a-little-dream.txt", "./assets/songs/dream-a-little-dream-triplet.txt", "./assets/songs/let-it-be.txt", "./assets/songs/blowin-in-the-wind.txt", "./assets/songs/stand-by-me.txt", "./rhythm.mjs", "./rhythm-ui.mjs", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png",
+  "./capture.mjs", "./tuner.mjs", "./songs.mjs", "./song-format.mjs", "./assets/songs/dream-a-little-dream.txt", "./assets/songs/let-it-be.txt", "./assets/songs/blowin-in-the-wind.txt", "./assets/songs/stand-by-me.txt", "./rhythm.mjs", "./rhythm-ui.mjs", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png",
 ];
 
 self.addEventListener("install", (event) => {
