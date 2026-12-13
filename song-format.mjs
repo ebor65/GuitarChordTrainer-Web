@@ -1,18 +1,20 @@
-import { chords } from "./music.mjs";
-import { arrangement, gridOptions, meterGrid, meterKey, readPattern, supportedMeters, validBpm } from "./rhythm.mjs";
+import { resolveVoicing } from "./voicings.mjs";
+import { chordName, chords } from "./music.mjs";
+import { arrangement, gridOptions, meterGrid, meterKey, formatPattern, normalizePattern, readPattern, supportedMeters, validBpm } from "./rhythm.mjs";
 
 const fields = new Set(["title", "artist", "key", "tuning", "capo", "meter", "bpm", "subdivision",
-  "timing", "chart url", "default pattern", "default chord beats", "pattern mode"]);
-const chordMarker = /^[A-Z](?:[#♯b♭])?(?:(?:maj|min|dim|aug|sus|add|m|M)?\d*|[+°])(?:\/[A-G][#♯b♭]?)?(?:[:@].*)?$/;
+  "timing", "chart url", "composer", "difficulty", "description", "notes", "default pattern", "default chord beats", "pattern mode"]);
+const chordMarker = /^[A-Z](?:[#♯b♭])?(?:(?:maj|min|dim|aug|sus|add|m|M)?\d*|[+°])(?:\/[A-G][#♯b♭]?)?(?:\{[^{}]+\})?(?:[:@].*)?$/;
 const patternModes = ["Continuous Across Chords", "Restart On Chord"];
 const defaults = { tempo: 84, meter: 4, pattern: "D-DU-UDU" };
 const errorAt = (line, message) => new Error(`Line ${line}: ${message}`);
 const beatsPerBar = (grid) => grid.labels.length / grid.subdivision;
-const normalizeChord = (chord) => chord.replaceAll("♭", "b").replaceAll("♯", "#");
+const normalizeChord = chordName;
 
 function readHeaders(lines) {
   const values = new Map();
   const patterns = new Map();
+  const overrides = [];
   let start = 0;
   for (; start < lines.length; start++) {
     const line = lines[start].trim();
@@ -21,6 +23,11 @@ function readHeaders(lines) {
     if (!match) break;
     const name = match[1].trim();
     const key = name.toLowerCase();
+    const scope = /^(Section|Bar) Pattern (.+)$/i.exec(name);
+    if (scope) {
+      overrides.push({ scope: scope[1].toLowerCase(), target: scope[2].trim(), name: match[2].trim(), line: start + 1 });
+      continue;
+    }
     // Existing charts could name a D/U/- pattern "Mode".
     const legacyMode = key === "pattern mode" && /^[DU-]+$/i.test(match[2].replace(/\s/g, ""));
     const target = (key.startsWith("pattern ") && !fields.has(key)) || legacyMode ? patterns : values;
@@ -30,12 +37,12 @@ function readHeaders(lines) {
     if (!match[2].trim()) throw errorAt(start + 1, `Enter a value for ${name}.`);
     target.set(id, { value: match[2].trim(), line: start + 1 });
   }
-  return { values, patterns, start };
+  return { values, patterns, start, overrides };
 }
 
 function readSetup(lines, fallback) {
-  const { values, patterns: named, start } = readHeaders(lines);
-  const structured = values.size || named.size;
+  const { values, patterns: named, start, overrides } = readHeaders(lines);
+  const structured = named.size || ["meter", "bpm", "subdivision", "default pattern", "default chord beats", "pattern mode"].some(key => values.has(key));
   const meterField = values.get("meter");
   const meter = meterKey(meterField?.value ?? fallback.meter ?? defaults.meter);
   if (meter === null) {
@@ -53,11 +60,6 @@ function readSetup(lines, fallback) {
       'Unsupported subdivision for ' + choices[0].name + '. Supported subdivisions are ' + choices.map(grid => grid.kind).join(", ") + '.');
   }
 
-  if (structured) {
-    for (const [key, label] of [["title", "Title"], ["meter", "Meter"], ["bpm", "BPM"]]) {
-      if (!values.has(key)) throw errorAt(1, `Add a ${label} header.`);
-    }
-  }
   const grid = meterGrid(meter, kind);
   const bpmField = values.get("bpm");
   const bpm = bpmField ? (/^\d+$/.test(bpmField.value) ? Number(bpmField.value) : NaN) : fallback.tempo ?? defaults.tempo;
@@ -94,12 +96,12 @@ function readSetup(lines, fallback) {
     }
   }
   meta.title ??= fallback.title ?? "Untitled song";
-  return { start, meter, grid, bpm, meta, patterns, preferred, defaultSlots, patternMode };
+  return { start, meter, grid, bpm, meta, patterns, preferred, defaultSlots, patternMode, overrides };
 }
 
 export function readChartPattern(text) {
-  const pattern = text.toUpperCase().replace(/\s+/g, "");
-  if (!pattern || /[^DUX-]/.test(pattern)) throw new Error("Enter a pattern using D, U, X and -.");
+  const pattern = normalizePattern(text);
+  if (!pattern || /[^DUXÐÚ×-]/.test(pattern)) throw new Error("Enter a pattern using D, U, X and -.");
   return pattern;
 }
 
@@ -139,9 +141,27 @@ function alignedChords(line) {
   return names.length && names.every(({ 0: name }) => chordMarker.test(name) && !/[:@]/.test(name)) ? names : null;
 }
 
+function chordPro(source) {
+  return source.split(/\r?\n/).map(line => {
+    const field = /^\s*\{(title|t|artist|subtitle|st|composer|key|tempo|time|capo):\s*([^}]+)}\s*$/i.exec(line);
+    if (field) {
+      const alias = { t: "title", st: "artist", subtitle: "artist", tempo: "BPM", time: "meter" };
+      return (alias[field[1].toLowerCase()] ?? field[1]) + ": " + field[2];
+    }
+    const section = /^\s*\{(?:start_of_(verse|chorus|bridge)|sov|soc)(?::\s*([^}]+))?}\s*$/i.exec(line);
+    if (section) {
+      const kind = section[1] ?? (line.toLowerCase().includes("soc") ? "chorus" : "verse");
+      return "[" + (section[2] ?? kind.charAt(0).toUpperCase() + kind.slice(1)) + "]";
+    }
+    if (/^\s*\{(?:end_of_(?:verse|chorus|bridge)|eov|eoc)}\s*$/i.test(line)) return "";
+    return line;
+  }).join("\n");
+}
+
 export function parseSongText(source, fallback = {}) {
+  source = chordPro(source);
   const lines = source.split(/\r?\n/);
-  const { start, meter, grid, bpm, meta, patterns, preferred, defaultSlots, patternMode } = readSetup(lines, fallback);
+  const { start, meter, grid, bpm, meta, patterns, preferred, defaultSlots, patternMode, overrides } = readSetup(lines, fallback);
   const size = grid.labels.length;
   const positioned = lines.slice(start).some(line => /\[[^\[\]]+@[^\[\]]+\]/.test(line));
   const changes = [];
@@ -156,7 +176,10 @@ export function parseSongText(source, fallback = {}) {
       const marker = piece.marker.trim();
       const match = /^([^:@]+)(?:([:@])(.+))?$/.exec(marker);
       if (!match) throw errorAt(line, `Invalid chord marker [${marker}].`);
-      const chord = normalizeChord(match[1].trim());
+      const voicing = /^(.*?)\{([^{}]+)\}$/.exec(match[1].trim());
+      const symbol = normalizeChord(voicing ? voicing[1] : match[1].trim());
+      const chord = voicing ? resolveVoicing(symbol, voicing[2]) : symbol;
+      if (!chord && voicing) throw errorAt(line, "Unknown voicing " + voicing[2] + " for " + symbol + ".");
       if (!Object.hasOwn(chords, chord)) throw errorAt(line, `Chord ${chord} in [${marker}] is unavailable. Supported chords: ${Object.keys(chords).join(", ")}.`);
       const markerType = match[2];
       if (positioned && markerType === ":") throw errorAt(line, "Use beat durations or @ positions throughout the chart.");
@@ -177,7 +200,7 @@ export function parseSongText(source, fallback = {}) {
       }
       section.start ??= slot;
       piece.change = changes.length;
-      changes.push({ chord, lyrics: piece.text, slot, localPattern, marker, explicit: Boolean(markerType), line, section: sections.length });
+      changes.push({ chord, symbol, lyrics: piece.text, slot, localPattern, marker, explicit: Boolean(markerType), line, section: sections.length });
       cursor = positioned ? (Math.floor(slot / size) + 1) * size : slot + duration;
     }
     if (barLine && cursor - startSlot !== size) {
@@ -224,15 +247,48 @@ export function parseSongText(source, fallback = {}) {
   changes.forEach((change, index) => {
     change.duration = (changes[index + 1]?.slot ?? cursor) - change.slot;
   });
+  const barPatterns = {};
+  const sectionPatterns = {};
+  for (const override of overrides) {
+    const pattern = patterns.find(item => item.name === override.name);
+    if (!pattern) throw errorAt(override.line, "Unknown pattern " + override.name + ".");
+    if (override.scope === "bar") {
+      const bar = Number(override.target);
+      if (!Number.isInteger(bar) || bar < 1 || (bar - 1) * size >= cursor) throw errorAt(override.line, "Enter a valid bar number.");
+      if (barPatterns[bar - 1]) throw errorAt(override.line, "Duplicate pattern for this bar.");
+      barPatterns[bar - 1] = pattern.value;
+    } else {
+      const matching = sections.map((item, index) => item.title === override.target ? index : -1).filter(index => index >= 0);
+      if (!matching.length) throw errorAt(override.line, "Unknown section " + override.target + ".");
+      for (const index of matching) {
+        if (sectionPatterns[index]) throw errorAt(override.line, "Duplicate pattern for this section.");
+        sectionPatterns[index] = pattern.value;
+      }
+    }
+  }
   return { ...arrangement(preferred.value, changes, meter, {
     kind: grid.kind, endSlot: cursor, restart: patternMode === patternModes[1],
-  }), bpm, meta, patterns, defaultPattern: preferred.name, defaultSlots, patternMode, sections };
+  }), bpm, meta, patterns, defaultPattern: preferred.name, defaultSlots, patternMode, sections, barPatterns, sectionPatterns };
+}
+
+export const metadataHeaders = ["Title", "Artist", "Composer", "Key", "Tuning", "Capo", "Difficulty", "Chart URL", "Description", "Notes"];
+export function updateMetadataHeaders(source, values) {
+  const lines = chordPro(source).split(/\r?\n/);
+  const { values: existing } = readHeaders(lines);
+  const added = [];
+  for (const [index, label] of metadataHeaders.entries()) {
+    const value = values[index].trim();
+    const previous = existing.get(label.toLowerCase());
+    if (previous) lines[previous.line - 1] = value ? label + ": " + value : null;
+    else if (value) added.push(label + ": " + value);
+  }
+  return [...added, ...lines.filter(line => line !== null)].join("\n");
 }
 
 export const timingHeaders = ["Meter", "BPM", "Subdivision", "Default Chord Beats", "Default Pattern", "Pattern Mode"];
 
 export function updateTimingHeaders(source, song, values) {
-  const lines = source.split(/\r?\n/);
+  const lines = chordPro(source).split(/\r?\n/);
   const { values: existing, patterns, start } = readHeaders(lines);
   const next = [...lines];
   const newHeaders = [];
@@ -244,7 +300,7 @@ export function updateTimingHeaders(source, song, values) {
     if (previous) next[previous.line - 1] = line;
     else if (line) newHeaders.push(line);
   });
-  if (!patterns.size) newHeaders.push("Pattern " + song.defaultPattern + ": " + song.pattern);
+  if (!patterns.size) newHeaders.push("Pattern " + song.defaultPattern + ": " + formatPattern(song.pattern));
   if (newHeaders.length) next.splice(start, 0, ...newHeaders, "");
   return next.filter(line => line !== null).join("\n");
 }
@@ -260,5 +316,8 @@ export const formatGuide = [
   "Default Chord Beats: 2 sets the duration for [G]. If omitted, each untimed chord lasts one bar.",
   "Pattern Main: D - D U and Default Pattern: Main select the repeating pattern. D = down, U = up, X = muted, - = sustain.",
   "Pattern Mode: Restart On Chord starts the default pattern at every chord. Continuous Across Chords follows the song timeline and is the default.",
+  "Section Pattern Verse 1: Main and Bar Pattern 2: Main assign named patterns. A bar assignment takes priority over a section assignment.",
   "Use [Verse 1] for sections and [F#m:2], [C:0.5:D], [C:2:D-DU] or [C::D] among lyrics. A local pattern plays once and then sustains.",
+  "Supported chord shapes: " + Object.keys(chords).join(", ") + ".",
+  "Keep the slash bass before any duration or stroke, as in [Fmaj7/C:1:D]. Use [C{high-g}] or [C{high-g}:2] for the C voicing with a high G.",
 ].join("\n");

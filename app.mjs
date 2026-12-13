@@ -1,12 +1,24 @@
-import { setScreenAwake } from "./screen-awake.mjs";
-import { chords, recognizeChord, concatenate } from "./music.mjs";
+import { customVoicing, loadVoicings, saveVoicing } from "./voicings.mjs";
+import { newId } from "./tab-format.mjs";
+import { chordAliases, chords, fretValue, guitarStrings, drillChordNames, recognizeChord, concatenate } from "./music.mjs";
+import { formatGuide } from "./song-format.mjs";
+import { backupData, readBackup, restoreBackup } from "./backup.mjs";
+import { keepScreenAwake } from "./performance.mjs";
+import { pitchName } from "./music-document.mjs";
+import { arrangement, RhythmTimeline } from "./rhythm.mjs";
+import { createTransport } from "./transport.mjs";
+import { installPersonalSong, personalSongs } from "./tab-library.mjs";
+import { createTabTrainer } from "./tab-trainer.mjs";
 import { createSongPractice } from "./songs.mjs";
 import { createStrumming } from "./rhythm-ui.mjs";
-import { formatGuide } from "./song-format.mjs";
 import { createTuner } from "./tuner.mjs";
 
 const duration = 60;
 const countdownSeconds = 3;
+function wakePreference() {
+  try { return localStorage.getItem("gct-wake") !== "false"; }
+  catch { return true; }
+}
 const storageKey = "guitar-chord-trainer-v1";
 const element = (id) => document.getElementById(id);
 const selectors = [element("chord-first"), element("chord-second")];
@@ -15,7 +27,7 @@ const drillButton = element("drill-button");
 const inputButton = element("check-input");
 const timerOnly = element("timer-only");
 const historyFilter = element("history-filter");
-const chordNames = Object.keys(chords).filter(name => !name.includes("/"));
+const chordNames = drillChordNames;
 const pairName = (pair) => [...pair].sort().join(" ↔ ");
 const timeLabel = (seconds) => seconds == null ? "—" : `${seconds.toFixed(2)} s`;
 const dateLabel = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -39,8 +51,44 @@ function loadPractice() {
 }
 
 const practice = loadPractice();
-const songPractice = createSongPractice(element("songs"), () => stopSession(""));
-const strumming = createStrumming(element("strumming"), () => stopSession(""), () => practice.pair);
+let voicingError;
+let voicings = [];
+try { voicings = loadVoicings(); } catch (error) { voicingError = error; }
+const tabTrainer = createTabTrainer(element("tab"));
+let installedSongs = [];
+try { installedSongs = personalSongs(); } catch { /* TAB Trainer reports storage errors. */ }
+const songPractice = createSongPractice(element("songs"), () => stopSession(""), doc => {
+  document.querySelector('[data-view="tab"]').click();
+  tabTrainer.open(doc);
+}, installedSongs);
+function installSong(doc, show) {
+  const personal = installPersonalSong(doc);
+  tabTrainer.refreshLibrary();
+  songPractice.addPersonal(personal, show);
+}
+
+element("song-personal-file").onchange = async (event) => {
+  const input = event.currentTarget;
+  try {
+    const file = input.files[0];
+    if (!file) return;
+    if (file.size > 1000000) throw new Error("Choose a personal song file below 1 MB.");
+    installSong(JSON.parse(await file.text()), true);
+    element("song-status").textContent = "Personal song installed on this device.";
+  } catch (error) {
+    element("song-status").textContent = error.message;
+  } finally { input.value = ""; }
+};
+
+if (["127.0.0.1", "localhost"].includes(location.hostname)) {
+  fetch("./_personal-songs/californication.json", { cache: "no-store" }).then(async response => {
+    if (response.ok) installSong(await response.json(), false);
+  }).catch(error => { element("song-status").textContent = "Could not install the local personal song. " + error.message; });
+}
+const strumming = createStrumming(element("strumming"), () => stopSession(""), () => practice.pair, pattern => {
+  document.querySelector('[data-view="songs"]').click();
+  songPractice.usePattern(pattern);
+});
 const soundSelectors = document.querySelectorAll('[data-rhythm="sound"]');
 for (const selector of soundSelectors) {
   selector.addEventListener("change", () => {
@@ -77,8 +125,13 @@ function drawShape(canvas, chord, active) {
   const fretColor = colors.getPropertyValue("--diagram-frets").trim();
   const fingerColor = colors.getPropertyValue("--diagram-finger").trim();
   const strings = Array.from({ length: 6 }, (_, index) => 36 + index * 33.6);
+  const numeric = [...frets].map(fretValue);
+  const positive = numeric.filter(fret => fret > 0);
+  const highest = Math.max(0, ...positive);
+  const firstFret = highest <= 4 ? 1 : Math.min(...positive);
   const nut = 56;
-  const spacing = 39;
+  const gridFrets = Math.max(4, highest - firstFret + 1);
+  const spacing = 156 / gridFrets;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -86,9 +139,10 @@ function drawShape(canvas, chord, active) {
   ctx.font = "20px system-ui";
   ctx.fillStyle = ink;
   ctx.strokeStyle = fretColor;
-  for (let fret = 0; fret <= 4; fret++) {
+  if (firstFret > 1) ctx.fillText(String(firstFret) + "fr", 16, nut - 18);
+  for (let fret = 0; fret <= gridFrets; fret++) {
     const y = nut + fret * spacing;
-    ctx.lineWidth = fret === 0 ? 6 : 2;
+    ctx.lineWidth = fret === 0 && firstFret === 1 ? 6 : 2;
     ctx.beginPath();
     ctx.moveTo(strings[0], y);
     ctx.lineTo(strings[5], y);
@@ -98,7 +152,7 @@ function drawShape(canvas, chord, active) {
   strings.forEach((x, index) => {
     ctx.beginPath();
     ctx.moveTo(x, nut);
-    ctx.lineTo(x, nut + 4 * spacing);
+    ctx.lineTo(x, nut + gridFrets * spacing);
     ctx.stroke();
     ctx.fillText("EADGBe"[index], x, 236);
   });
@@ -107,7 +161,7 @@ function drawShape(canvas, chord, active) {
     ctx.lineWidth = 20;
     ctx.beginPath();
     const first = fingers.indexOf("1");
-    const y = nut + (Number(frets[first]) - 0.5) * spacing;
+    const y = nut + (numeric[first] - firstFret + 0.5) * spacing;
     ctx.moveTo(strings[first], y);
     ctx.lineTo(strings[fingers.lastIndexOf("1")], y);
     ctx.stroke();
@@ -128,13 +182,13 @@ function drawShape(canvas, chord, active) {
       ctx.stroke();
       description.push(`${name} open`);
     } else {
-      const y = nut + (Number(fret) - 0.5) * spacing;
+      const y = nut + (numeric[index] - firstFret + 0.5) * spacing;
       ctx.beginPath();
       ctx.arc(x, y, 13, 0, 2 * Math.PI);
       ctx.fill();
       ctx.fillStyle = fingerColor;
-      ctx.fillText(finger, x, y + 1);
-      description.push(`${name}, fret ${fret}, finger ${finger}`);
+      ctx.fillText(finger === "-" ? String(numeric[index]) : finger, x, y + 1);
+      description.push(`${name}, fret ${numeric[index]}${finger === "-" ? "" : ", finger " + finger}`);
     }
   });
   canvas.setAttribute("aria-label", `${chord} chord. ${description.join("; ")}`);
@@ -257,8 +311,8 @@ function showDrillControls() {
 function stopSession(message = "") {
   if (!session) return;
   const current = session;
+  if (session) keepScreenAwake(session, false);
   session = undefined;
-  setScreenAwake(current, false);
   clearInterval(current.timer);
   current.stream?.getTracks().forEach((track) => track.stop());
   if (current.context?.state !== "closed") current.context?.close().catch(() => {});
@@ -295,7 +349,7 @@ function microphoneError(error) {
 }
 
 function startDrillTimer(current) {
-  setScreenAwake(current, true);
+  keepScreenAwake(current, wakePreference());
   const scored = current.mode === "drill";
   Object.assign(current, {
     pair: [...practice.pair], active: false, good: 0, bad: 0, previous: 0.001, floor: 0.001,
@@ -353,7 +407,7 @@ async function startInput(mode) {
   }
   const current = { mode, peaks: [], recent: [], nextMeter: 0 };
   session = current;
-  setScreenAwake(current, true);
+  keepScreenAwake(current, wakePreference());
   if (isTuner) tuner.connecting();
   else {
     showDrillControls();
@@ -492,9 +546,63 @@ element("show-chords").addEventListener("change", () => showPracticeMode(false))
 element("show-strumming").addEventListener("change", () => showPracticeMode(true));
 showPracticeMode(element("show-strumming").checked);
 
+const chordLibrary = createTransport({ onError: message => { element("chord-library-notes").textContent = message; } });
+const chordPicker = element("chord-library-picker");
+function showLibraryShape() {
+  const name = chordPicker.value;
+  if (!name) return;
+  drawShape(element("chord-library-shape"), name, false);
+  const aliases = Object.entries(chordAliases).filter(([, value]) => value === name).map(([alias]) => alias);
+  const notes = (customVoicing(name) ? [...new Set(customVoicing(name).frets.flatMap((fret, index) =>
+    fret < 0 ? [] : [(fret + guitarStrings[index][1]) % 12]))] : chords[name][0]).map(pitch => pitchName(pitch + 60).slice(0, -1)).join(" · ");
+  element("chord-library-notes").textContent = (aliases.length ? "Also " + aliases.join(", ") + " · " : "") + notes;
+}
+function filterChords() {
+  const query = element("chord-search").value.trim().toLowerCase();
+  const names = [...Object.keys(chords), ...voicings.map(item => item.chord + "{" + item.id + "}")].filter(name => [name, ...Object.keys(chordAliases).filter(key => chordAliases[key] === name)]
+    .some(term => term.toLowerCase().includes(query)));
+  chordPicker.replaceChildren(...names.map(name => new Option(name, name)));
+  element("chord-library-hear").disabled = !names.length;
+  element("chord-library-shape").hidden = !names.length;
+  if (names.length) showLibraryShape();
+  else element("chord-library-notes").textContent = "No matching chord.";
+}
+element("chord-search").oninput = filterChords;
+chordPicker.onchange = showLibraryShape;
+element("chord-library-hear").onclick = () => {
+  const chord = chordPicker.value;
+  if (!chord) return;
+  chordLibrary.stop();
+  const song = arrangement("D-------", [{ slot: 0, chord }], 4);
+  void chordLibrary.start(new RhythmTimeline(song, 0, 8, false, false), 84,
+    { preview: true, mix: { click: false, guitar: true } });
+};
+filterChords();
+const voicingRoot = element("voicing-root");
+voicingRoot.replaceChildren(...Object.keys(chords).map(name => new Option(name, name)));
+element("voicing-frets").value = "x 3 2 0 1 0";
+voicingRoot.value = "C";
+voicingRoot.onchange = () => { element("voicing-frets").value = [...chords[voicingRoot.value][1]].join(" "); };
+element("voicing-save").onclick = () => {
+  const message = element("voicing-status");
+  try {
+    if (voicingError) throw voicingError;
+    const frets = element("voicing-frets").value.trim().split(/\s+/).map(value => value.toLowerCase() === "x" ? -1 : Number(value));
+    const voicing = saveVoicing({ id: "shape-" + newId(), chord: voicingRoot.value, frets });
+    voicings.push(voicing);
+    element("chord-search").value = "";
+    filterChords();
+    chordPicker.value = voicing.chord + "{" + voicing.id + "}";
+    showLibraryShape();
+    message.textContent = "Saved. Insert [" + chordPicker.value + ":2] in a song chart.";
+  } catch (error) { message.textContent = error.message; }
+};
+
 function stopRhythm() {
+  chordLibrary.stop();
   songPractice.stop();
   strumming.stop();
+  tabTrainer.stop();
 }
 element("help-song-format").textContent = formatGuide;
 const navigation = Array.from(document.querySelectorAll("[data-view]"));
@@ -513,6 +621,12 @@ for (const button of navigation) {
     if (button.dataset.view === "history") renderHistory();
   });
 }
+for (const button of document.querySelectorAll("[data-exercise]")) {
+  button.onclick = () => {
+    document.querySelector('[data-view="tab"]').click();
+    tabTrainer.openExercise(button.dataset.exercise);
+  };
+}
 window.addEventListener("pagehide", () => { stopSession(""); stopRhythm(); tuner.reset(); });
 const themeToggle = element("dark-mode");
 const themeKey = "guitar-chord-trainer-theme";
@@ -522,6 +636,7 @@ function showTheme() {
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   themeToggle.setAttribute("aria-pressed", String(dark));
   showShapes(activeShape);
+  showLibraryShape();
 }
 themeToggle.addEventListener("click", () => {
   dark = !dark;
@@ -532,6 +647,51 @@ showTheme();
 showPracticeRecords();
 showDrillControls();
 
+let backupDraft;
+const backupStatus = element("backup-status");
+const backupActions = [element("backup-merge"), element("backup-replace")];
+element("backup-file").onchange = async () => {
+  backupDraft = undefined;
+  backupActions.forEach(button => { button.disabled = true; });
+  try {
+    const file = element("backup-file").files[0];
+    if (!file) return;
+    if (file.size > 8000000) throw new Error("Backup exceeds the 8 MB input limit.");
+    backupDraft = readBackup(await file.text());
+    backupStatus.textContent = "Validated " + Object.keys(backupDraft.data).length + " groups of saved data. Merge keeps existing records with matching IDs.";
+    backupActions.forEach(button => { button.disabled = false; });
+  } catch (error) { backupStatus.textContent = error.message; }
+};
+element("backup-download").onclick = () => {
+  try {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(backupData(), null, 2)], { type: "application/json" }));
+    const anchor = Object.assign(document.createElement("a"), { href: url, download: "guitar-trainer-backup.json" });
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  } catch (error) { backupStatus.textContent = error.message; }
+};
+backupActions.forEach((button, index) => {
+  button.onclick = () => {
+    if (!backupDraft || !confirm(index ? "Replace all local practice and library data with this backup?" : "Merge this backup into local data?")) return;
+    try {
+      restoreBackup(backupDraft, Boolean(index));
+      location.reload();
+    } catch (error) { backupStatus.textContent = "Could not restore the backup. " + error.message; }
+  };
+});
+
 if ("serviceWorker" in navigator && window.isSecureContext) {
-  navigator.serviceWorker.register("./service-worker.js").catch(() => {});
+  const update = element("app-update");
+  navigator.serviceWorker.register("./service-worker.js").then(registration => {
+    const show = () => { update.hidden = !registration.waiting || !navigator.serviceWorker.controller; };
+    let requested = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (requested) location.reload(); });
+    registration.addEventListener("updatefound", () => registration.installing?.addEventListener("statechange", show));
+    update.onclick = () => {
+      if (!registration.waiting) return;
+      requested = true;
+      registration.waiting.postMessage("activate-update");
+    };
+    show();
+  }).catch(() => {});
 }

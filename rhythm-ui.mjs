@@ -1,9 +1,13 @@
-import { setScreenAwake } from "./screen-awake.mjs";
-import { gridOptions, meterGrid, meterKey, meters, strokeAt, strokes, presets, readPattern, resizePattern, arrangement, clampBpm, validBpm,
-  RhythmTimeline, RhythmClock, RhythmAudio } from "./rhythm.mjs";
+import { gridOptions, meterGrid, meterKey, meters, strokeAt, strokes, strokeType, isAccent, normalizePattern, formatPattern, presets, readPattern, resizePattern, arrangement, clampBpm, validBpm,
+  RhythmTimeline } from "./rhythm.mjs";
+import { keepScreenAwake } from "./performance.mjs";
+import { createTransport } from "./transport.mjs";
 
+import { loadPatterns, practicePatterns, savePatterns, validatePattern } from "./pattern-library.mjs";
+import { newId } from "./tab-format.mjs";
 import { readChartPattern } from "./song-format.mjs";
 
+const strokeName = stroke => (isAccent(stroke) ? "Accented " : "") + strokeNames[strokeType(stroke)];
 const strokeNames = { D: "downstroke", U: "upstroke", X: "muted strum", "-": "sustain" };
 
 export function createRhythmPanel(container, options) {
@@ -24,13 +28,32 @@ export function createRhythmPanel(container, options) {
   const pause = get("pause");
   const stopButton = get("stop");
   const grid = get("grid");
+  const slotCount = get("slots");
   const message = get("status");
   const position = get("position");
   const currentChord = get("current");
   const nextChord = get("next");
   const locked = [meter, division, pattern, countIn, sound, ...options.locked];
   const buttons = [];
-  let session;
+  let demoPlayback = false;
+  let displayedBar;
+  const transport = createTransport({
+    onFrame: show,
+    onState(state) {
+      displayedBar = undefined;
+      playing(state !== "stopped");
+      let wake = true;
+      try { wake = localStorage.getItem("gct-wake") !== "false"; } catch {}
+      keepScreenAwake(container, state === "playing" && wake);
+      if (state !== "stopped") pause.disabled = state === "loading";
+      pause.textContent = state === "paused" ? "Resume" : "Pause";
+      options.onReady?.(state === "playing" || state === "paused");
+      if (state === "loading") options.onStart?.(demoPlayback);
+      else message.textContent = "";
+      if (state === "stopped") options.onStop?.();
+    },
+    onError(error) { message.textContent = error; },
+  });
   let kind = options.kind;
   let previousPulse;
   let previousBar;
@@ -50,7 +73,7 @@ export function createRhythmPanel(container, options) {
   }
   setMeter(options.meter);
   meter.disabled = division.disabled = Boolean(options.fixedMeter);
-  pattern.value = options.pattern;
+  pattern.value = formatPattern(options.pattern);
   bpm.value = options.bpm;
   demo.textContent = options.demoLabel;
   practice.textContent = options.practiceLabel;
@@ -66,12 +89,10 @@ export function createRhythmPanel(container, options) {
     const definition = meterGrid(selectedMeter, kind);
     const { labels, subdivision, unit: bpmUnit } = definition;
     const size = labels.length;
-    const raw = pattern.value.toUpperCase().replace(/\s/g, "").replace(/[^DUX-]/g, "-");
+    const raw = normalizePattern(pattern.value).replace(/[^DUXÐÚ×-]/g, "-");
     const value = options.fixedMeter ? raw || "-" : resizePattern(pattern.value, selectedMeter, kind);
-    const compound = definition.kind === "compound" && size === 6;
-    const triplets = definition.kind === "triplet" && size === 12;
-    grid.classList.toggle("compound", compound);
-    grid.classList.toggle("triplets", triplets);
+    slotCount.textContent = options.fixedMeter ? raw.length + " pattern slots · " + size + " slots per bar"
+      : raw.length + " of " + size + " slots";
     unit.textContent = bpmUnit;
     bpm.setAttribute("aria-label", `Practice BPM (${bpmUnit.toLowerCase()})`);
     while (buttons.length !== size) {
@@ -85,20 +106,35 @@ export function createRhythmPanel(container, options) {
         button.append(document.createElement("small"), document.createElement("strong"));
         button.addEventListener("click", () => {
           let next;
-          try { next = [...settings().pattern]; }
+          try {
+            next = [...(options.fixedMeter ? settings().pattern :
+              resizePattern(pattern.value, meterKey(meter.value), kind))];
+          }
           catch (error) { message.textContent = error.message; return; }
           const step = index % next.length;
-          const order = "DUX-";
+          const order = "DUX-ÐÚ×";
           next[step] = order[(order.indexOf(next[step]) + 1) % order.length];
-          pattern.value = next.join(" ");
+          pattern.value = formatPattern(next);
           options.custom?.();
           preview(true);
         });
         buttons.push(button);
-        grid.append(button);
+
       }
     }
-    grid.style.setProperty("--slots", Math.min(size, 12));
+    if (grid.dataset.grouping !== size + "/" + subdivision) {
+      grid.dataset.grouping = size + "/" + subdivision;
+      grid.replaceChildren();
+      for (let index = 0; index < size; index += subdivision) {
+        const group = document.createElement("div");
+        group.className = "beat-group";
+        group.setAttribute("role", "group");
+        group.setAttribute("aria-label", "Beat " + (index / subdivision + 1));
+        group.style.setProperty("--group-size", subdivision);
+        group.append(...buttons.slice(index, index + subdivision));
+        grid.append(group);
+      }
+    }
     grid.classList.toggle("extended-grid", size > 12);
     buttons.forEach((button, index) => {
       const stroke = value[index % value.length];
@@ -106,8 +142,8 @@ export function createRhythmPanel(container, options) {
       button.lastChild.textContent = strokes[stroke];
       const beat = subdivision !== 2 ? `Slot ${index + 1}` :
         index % 2 ? `and after beat ${Math.floor(index / 2) + 1}` : `Beat ${labels[index]}`;
-      button.setAttribute("aria-label", `${beat}, ${strokeNames[stroke]}. Change stroke`);
-      button.disabled = Boolean(session);
+      button.setAttribute("aria-label", `${beat}, ${strokeName(stroke)}. Change stroke`);
+      button.disabled = Boolean(transport.timeline);
     });
   }
 
@@ -140,24 +176,24 @@ export function createRhythmPanel(container, options) {
     }
     const size = buttons.length;
     const barStart = pulse && !pulse.countIn ? pulse.slot - pulse.beat : null;
-    if (session && barStart !== session.displayedBar) {
-      session.displayedBar = barStart;
-      const { song, from, to } = session.timeline;
+    if (transport.timeline && barStart !== displayedBar) {
+      displayedBar = barStart;
+      const { song, from, to } = transport.timeline;
       buttons.forEach((button, index) => {
         const slot = barStart === null ? -1 : barStart + index;
         const stroke = slot >= from && slot < to ? strokeAt(song, slot) : "-";
         button.lastChild.textContent = strokes[stroke];
-        button.setAttribute("aria-label", song.grid.labels[index] + ", " + strokeNames[stroke]);
+        button.setAttribute("aria-label", song.grid.labels[index] + ", " + strokeName(stroke));
       });
     }
-    if (beat >= 0 && size > 12 && buttons[beat].offsetTop !== buttons[0].offsetTop) {
+    if (beat >= 0 && size > 12) {
       const button = buttons[beat];
       grid.scrollTop = Math.max(0, button.offsetTop - buttons[0].offsetTop - button.offsetHeight);
     } else if (beat >= 0) {
       grid.scrollTop = 0;
     }
     const label = !pulse ? "" : pulse.countIn ? "Count-in" :
-      `Bar ${Math.floor(pulse.slot / size) + 1} of ${Math.ceil(session.timeline.song.slots / size)}`;
+      `Bar ${Math.floor(pulse.slot / size) + 1} of ${Math.ceil(transport.timeline.song.slots / size)}`;
     if (label !== previousBar) {
       position.textContent = label;
       previousBar = label;
@@ -167,7 +203,7 @@ export function createRhythmPanel(container, options) {
     const next = pulse ? pulse.nextChord ?? "—" : second;
     if (currentChord.textContent !== chord) currentChord.textContent = chord;
     if (nextChord.textContent !== next) nextChord.textContent = next;
-    options.onPulse?.(pulse, session?.timeline.song);
+    options.onPulse?.(pulse, transport.timeline?.song);
   }
 
   function playing(on) {
@@ -179,111 +215,45 @@ export function createRhythmPanel(container, options) {
     updateGrid();
   }
 
-  function stop(text = "") {
-    if (session) {
-      const current = session;
-      session = undefined;
-      setScreenAwake(current, false);
-      clearInterval(current.timer);
-      current.load.abort();
-      current.audio?.cancel(current.context.currentTime, true);
-      current.context?.close().catch(() => {});
-    }
-    show(null);
-    playing(false);
-    options.onReady?.(false);
-    message.textContent = text;
-    options.onStop?.();
+  function stop() {
+    transport.stop();
+    displayedBar = undefined;
   }
 
   function setBpm(value) {
     bpm.value = clampBpm(value);
-    if (session?.clock) {
-      const { audio, clock, context } = session;
-      const now = context.currentTime;
-      if (clock.bpm === bpm.valueAsNumber) return;
-      audio.cancel(now, false);
-      clock.retime(now, bpm.valueAsNumber, clock.paused);
-      fill(session);
-    }
+    transport.setBpm(bpm.valueAsNumber);
   }
 
-  function fill(current) {
-    const { context, clock, audio } = current;
-    const now = context.currentTime;
-    const outputTime = context.getOutputTimestamp?.()?.contextTime;
-    const audibleTime = outputTime > 0 ? Math.min(outputTime, now) : now;
-    const { phase, paused, pulse } = clock.presentation(audibleTime);
-    if (!clock.paused) clock.schedule(now, now + 0.12, (pulse) => audio.play(pulse));
-    if (!paused && !current.timeline.loop && phase >= current.timeline.to - current.timeline.from &&
-        (!audio.guitar.gain.value || audibleTime >= audio.guitarUntil)) {
-      stop("Playback complete.");
-      return;
-    }
-    show(pulse);
+  function mix() {
+    return { click: click.checked, volume: volume.valueAsNumber / 100, guitar: demoPlayback || guitar.checked };
   }
 
   function updateMix() {
-    session?.audio?.mix({ click: click.checked, volume: volume.valueAsNumber / 100,
-      guitar: session.demo || guitar.checked });
+    transport.mix(mix());
   }
 
-  async function start(isDemo) {
-    if (session) return;
-    let current;
+  function start(isDemo) {
+    if (transport.timeline) return;
     try {
       const { song, from, to, loop } = options.read(settings(), false);
       if (!validBpm(bpm.valueAsNumber)) throw new Error("Choose a practice tempo between 40 and 150 BPM.");
       options.render?.(song);
-      beforeStart();
-      const timeline = new RhythmTimeline(song, from, to, loop, countIn.checked);
-      current = { demo: isDemo, timeline, load: new AbortController() };
-      session = current;
-      setScreenAwake(current, true);
-      playing(true);
-      const context = new AudioContext({ latencyHint: "interactive" });
-      current.context = context;
-      pause.disabled = true;
+      options.beforeStart?.();
+      demoPlayback = isDemo;
+      displayedBar = undefined;
       message.textContent = "Starting audio…";
-      options.onStart?.(isDemo);
-      await context.resume();
-      if (session !== current) return;
-      const synthesized = sound.value === "synthesized";
-      current.audio = new RhythmAudio(context, synthesized);
-      if (!synthesized) message.textContent = "Loading guitar samples…";
-      await current.audio.prepare(song, current.load.signal);
-      if (session !== current) return;
-      current.clock = new RhythmClock(current.timeline, context.currentTime + 0.07, bpm.valueAsNumber);
-      updateMix();
-      pause.disabled = false;
-      options.onReady?.(true);
-      message.textContent = "";
-      fill(current);
-      current.timer = setInterval(() => fill(current), 20);
+      void transport.start(new RhythmTimeline(song, from, to, loop, countIn.checked), bpm.valueAsNumber,
+        { synthesized: sound.value === "synthesized", mix: mix() });
     } catch (error) {
-      if (current && session === current) stop(`Could not start playback. ${error.message}`);
-      else if (!current) message.textContent = error.message;
+      message.textContent = error.message;
     }
   }
 
-  const beforeStart = options.beforeStart ?? (() => {});
   demo.addEventListener("click", () => start(true));
   practice.addEventListener("click", () => start(false));
-  stopButton.addEventListener("click", () => stop());
-  pause.addEventListener("click", () => {
-    const current = session;
-    const { clock, context, audio } = current;
-    const now = context.currentTime;
-    const paused = !clock.paused;
-    audio.cancel(now, true);
-    clock.retime(now, clock.bpm, paused);
-    pause.textContent = paused ? "Resume" : "Pause";
-    setScreenAwake(current, !paused);
-    if (!paused) void context.resume().catch(() => {
-      if (session === current) stop("Audio was interrupted.");
-    });
-    fill(session);
-  });
+  stopButton.addEventListener("click", stop);
+  pause.addEventListener("click", () => transport.togglePause());
   for (const input of [click, guitar, volume]) input.addEventListener("input", updateMix);
   for (const delta of [-5, 5]) {
     get(delta < 0 ? "slower" : "faster").addEventListener("click", () =>
@@ -291,7 +261,7 @@ export function createRhythmPanel(container, options) {
   }
   bpm.addEventListener("change", () => {
     if (Number.isFinite(bpm.valueAsNumber)) setBpm(bpm.valueAsNumber);
-    else bpm.value = session?.clock?.bpm ?? options.bpm;
+    else bpm.value = transport.bpm ?? options.bpm;
   });
   get("tap").addEventListener("click", () => {
     const now = performance.now();
@@ -306,17 +276,17 @@ export function createRhythmPanel(container, options) {
     setMeter(selected);
     const preset = options.onMeter?.(selected);
     if (preset) {
-      pattern.value = [...preset[1]].join(" ");
+      pattern.value = formatPattern(preset[1]);
       setBpm(preset[2]);
     } else {
-      pattern.value = [...resizePattern(pattern.value, selected)].join(" ");
+      // Keep the previous text and validate its length for the new meter.
       options.custom?.();
     }
     preview(true);
   });
   division.addEventListener("change", () => {
     kind = division.value;
-    pattern.value = [...resizePattern(pattern.value, meterKey(meter.value), kind)].join(" ");
+    // Keep the text until the player explicitly edits it for the new grid.
     options.custom?.();
     preview(true);
   });
@@ -331,43 +301,61 @@ export function createRhythmPanel(container, options) {
   show(null);
   return {
     stop, preview, setBpm,
-    seek(slot) {
-      if (!session?.clock) return;
-      const { timeline, clock, context, audio } = session;
-      if (!Number.isInteger(slot) || slot < timeline.from || slot >= timeline.to) {
-        message.textContent = "Choose a bar that starts inside the current playback range.";
-        return;
-      }
-      const now = context.currentTime;
-      audio.cancel(now, true);
-      clock.retime(now, clock.bpm, clock.paused, 0.04, slot - timeline.from);
-      message.textContent = "";
-      fill(session);
+    config() { return { ...settings(), bpm: bpm.valueAsNumber }; },
+    fillPattern(action) {
+      if (transport.timeline) return;
+      const selected = meterKey(meter.value);
+      const grid = meterGrid(selected, kind);
+      const original = resizePattern(pattern.value, selected, kind);
+      pattern.value = formatPattern(grid.labels.map((_, slot) => action(slot, grid.subdivision, original)));
+      options.custom?.();
+      preview(true);
     },
-    refreshChords() { if (!session) show(null); },
+    pastePattern(text) {
+      if (transport.timeline) return;
+      pattern.value = formatPattern(readPattern(text, meterKey(meter.value), kind));
+      options.custom?.();
+      preview(true);
+    },
+    seek(slot) {
+      if (!transport.seek(slot)) message.textContent = "Choose a bar that starts inside the current playback range.";
+    },
+    refreshChords() { if (!transport.timeline) show(null); },
     setPattern(nextMeter, nextPattern, nextKind) {
       kind = nextKind;
       setMeter(nextMeter);
-      pattern.value = [...nextPattern].join(" ");
+      pattern.value = formatPattern(nextPattern);
       preview(false);
     },
   };
 }
 
-export function createStrumming(container, beforeStart, chordPair) {
-  const preset = container.querySelector("#strum-preset");
+export function createStrumming(container, beforeStart, chordPair, useInSong) {
+  const get = id => container.querySelector("#strum-" + id);
+  const preset = get("preset");
+  const nameInput = get("name");
+  const status = get("library-status");
+  let library = [];
+  let libraryError;
+  let currentPreset;
+  try { library = loadPatterns(); } catch (error) {
+    libraryError = error;
+    status.textContent = "Could not read the saved presets. Existing data was preserved.";
+  }
   const muted = container.querySelector("#strum-muted");
   const repeat = container.querySelector("#strum-repeat");
-  for (const name of [...Object.keys(presets), "Custom"]) preset.add(new Option(name, name));
-  const [meter, pattern, bpm] = presets[preset.value];
+  const [meter, pattern, bpm] = presets["Even downstrokes"];
   function showPresets(selectedMeter, selected) {
-    const names = Object.keys(presets);
-    const matching = names.filter(name => presets[name][0] === selectedMeter);
-    const others = names.filter(name => presets[name][0] !== selectedMeter);
-    preset.replaceChildren(...[...matching, "Custom", ...others].map(name => new Option(name, name)));
+    const original = Object.entries(presets).map(([name, [meter, pattern, bpm]]) => ({ id: name, name, meter, pattern, bpm, kind: meterGrid(meter).kind }));
+    const all = [...original, ...practicePatterns, ...library];
+    const options = [...all.filter(item => item.meter === selectedMeter), { id: "Custom", name: "Custom" },
+      ...all.filter(item => item.meter !== selectedMeter)];
+    preset.replaceChildren(...options.map(item => new Option(item.name, item.id)));
     preset.value = selected;
+    return all;
   }
 
+  let entries = showPresets(meter, "Even downstrokes");
   const controls = createRhythmPanel(container.querySelector("#strum-rhythm"), {
     meter, pattern, bpm, beforeStart, strumming: true,
     demoLabel: "Hear Pattern", practiceLabel: "Start Practice",
@@ -375,7 +363,8 @@ export function createStrumming(container, beforeStart, chordPair) {
     custom() { preset.value = "Custom"; },
     onMeter(meter) {
       const name = meter === 2 ? "2/4 Basic" : meter === 6 ? "6/8 Basic" : "Custom";
-      showPresets(meter, name);
+      entries = showPresets(meter, name);
+      currentPreset = undefined;
       return presets[name];
     },
     idleChords() { return muted.checked ? ["Muted strings", "—"] : chordPair(); },
@@ -385,14 +374,58 @@ export function createStrumming(container, beforeStart, chordPair) {
       return { song, from: 0, to: song.slots, loop: repeat.checked };
     },
   });
-  showPresets(meter, preset.value);
   preset.addEventListener("change", () => {
-    if (preset.value === "Custom") return;
-    const [meter, pattern, bpm] = presets[preset.value];
-    showPresets(meter, preset.value);
-    controls.setPattern(meter, pattern);
-    controls.setBpm(bpm);
+    const selected = entries.find(item => item.id === preset.value);
+    currentPreset = library.find(item => item.id === preset.value)?.id;
+    if (!selected) return;
+    nameInput.value = selected.name;
+    entries = showPresets(selected.meter, selected.id);
+    controls.setPattern(selected.meter, selected.pattern, selected.kind);
+    controls.setBpm(selected.bpm);
   });
+
+  async function act(work) {
+    try { await work(); }
+    catch (error) { status.textContent = error.message; }
+  }
+
+  const operation = {
+    clear: () => "-",
+    fill: (slot, beat) => slot % beat === 0 ? "D" : "-",
+    alternate: slot => slot % 2 ? "U" : "D",
+    "duplicate-beat": (slot, beat, pattern) => pattern[slot % beat],
+  };
+  for (const [id, fill] of Object.entries(operation)) get(id).onclick = () => controls.fillPattern(fill);
+  get("copy").onclick = () => act(() => navigator.clipboard.writeText(formatPattern(controls.config().pattern)));
+  get("paste").onclick = () => act(async () => controls.pastePattern(await navigator.clipboard.readText()));
+
+  function save(replace) {
+    if (libraryError) throw libraryError;
+    if (replace && !currentPreset) throw new Error("Select a saved preset first.");
+    const id = replace ? currentPreset : newId();
+    const item = validatePattern({ ...controls.config(), id, name: nameInput.value.trim() });
+    const next = replace ? library.map(value => value.id === id ? item : value) : [...library, item];
+    savePatterns(next);
+    library = next;
+    currentPreset = id;
+    entries = showPresets(item.meter, id);
+    status.textContent = "Preset saved.";
+  }
+
+  get("save").onclick = () => act(() => save(false));
+  get("update").onclick = () => act(() => save(true));
+  get("delete").onclick = () => act(() => {
+    if (!currentPreset) throw new Error("Select a saved preset first.");
+    if (!confirm("Delete this preset? Copies already placed in songs will remain available.")) return;
+    const value = library.find(item => item.id === currentPreset);
+    const next = library.filter(item => item.id !== currentPreset);
+    savePatterns(next);
+    library = next;
+    currentPreset = undefined;
+    entries = showPresets(value.meter, "Custom");
+    status.textContent = "Preset deleted.";
+  });
+  get("use-song").onclick = () => act(() => useInSong({ ...controls.config(), name: nameInput.value.trim() || "Practice" }));
   muted.addEventListener("change", controls.refreshChords);
   return controls;
 }

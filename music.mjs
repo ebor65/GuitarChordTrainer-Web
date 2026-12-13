@@ -20,11 +20,43 @@ export const chords = {
   Em: [[4, 7, 11], "022000", "-23---"],
   F: [[5, 9, 0], "133211", "134211"],
   F7: [[5, 9, 0, 3], "131211", "131211"],
+  Fmaj7: [[5, 9, 0, 4], "xx3210", "--321-"],
+  "Fmaj7/F": [[5, 9, 0, 4], "1x3210", "1-432-"],
+  "Fmaj7/C": [[5, 9, 0, 4], "x33210", "-3421-"],
+  "C high G": [[0, 4, 7], "x32013", "-32-14"],
+  Dmaj7: [[2, 6, 9, 1], "xx0222", "---111"],
+  Dm7: [[2, 5, 9, 0], "xx0211", "---211"],
+  Em7: [[4, 7, 11, 2], "022030", "-12-4-"],
+  Gmaj7: [[7, 11, 2, 6], "320002", "32---1"],
+  Amaj7: [[9, 1, 4, 8], "x02120", "--213-"],
+  Bm7: [[11, 2, 6, 9], "x24232", "-13121"],
+  Cadd9: [[0, 4, 7, 2], "x32033", "-21-34"],
+  Asus2: [[9, 11, 4], "x02200", "--12--"],
+  Asus4: [[9, 2, 4], "x02230", "--123-"],
+  Dsus2: [[2, 4, 9], "xx0230", "---13-"],
+  Dsus4: [[2, 7, 9], "xx0233", "---134"],
+  C6: [[0, 4, 7, 9], "x32213", "-42314"],
+  B9: [[11, 3, 6, 9, 1], "x21222", "-21333"],
+  Bdim7: [[11, 2, 5, 8], "x2313x", "-2314-"],
+  Caug: [[0, 4, 8], "x3211x", "-3211-"],
+  D5: [[2, 9], "xx023x", "---13-"],
+  E5: [[4, 11], "022xxx", "-23---"],
   Fm: [[5, 8, 0], "133111", "134111"],
   "F#m": [[6, 9, 1], "xx4222", "--3111"],
   G: [[7, 11, 2], "320003", "21---3"],
   G7: [[7, 11, 2, 5], "320001", "32---1"],
 };
+
+export const chordAliases = Object.freeze({ "G#": "Ab", "A#": "Bb" });
+export function chordName(name) {
+  const clean = name.replaceAll("♭", "b").replaceAll("♯", "#");
+  return Object.hasOwn(chordAliases, clean) && Object.hasOwn(chords, chordAliases[clean]) ? chordAliases[clean] : clean;
+}
+
+export const drillChordNames = ["A", "A7", "Am", "Ab", "Am7", "Bb", "Cmaj7", "Bm", "B7", "C",
+  "C7", "D", "D7", "Dm", "E", "E7", "Em", "F", "F7", "Fmaj7/C", "Fm", "F#m", "G", "G7"];
+
+export const fretValue = fret => fret === "x" ? -1 : Number.parseInt(fret, 36);
 
 export const guitarStrings = [
   ["E2", 40], ["A2", 45], ["D3", 50], ["G3", 55], ["B3", 59], ["E4", 64],
@@ -104,7 +136,8 @@ export function recognizeChord(samples, rate) {
     total += weight;
   }
 
-  const ranked = Object.entries(chords).filter(([name]) => !name.includes("/")).map(([name, [notes]]) => {
+  const ranked = drillChordNames.map(name => {
+    const [notes] = chords[name];
     const energy = notes.map((note) => chroma[note] / total);
     const [root, third, fifth, seventh] = energy;
     const sum = energy.reduce((a, b) => a + b, 0);

@@ -1,4 +1,5 @@
-import { chords, guitarStrings } from "./music.mjs";
+import { chords, fretValue, guitarStrings } from "./music.mjs";
+import { meterTicks, quarterBpm, ticksPerQuarter } from "./music-time.mjs";
 
 const legacyMeters = { 2: "2/4", 3: "3/4", 4: "4/4", 6: "6/8" };
 const namedMeters = ["5/4", "7/4", "3/8", "9/8", "12/8", "7/8"];
@@ -41,6 +42,7 @@ export function gridOptions(meter) {
       if (!offset) return String(Math.floor(index / subdivision) + 1);
       if (subdivision === 2) return "&";
       if (kind === "triplet") return offset === 1 ? "trip" : "let";
+      if (kind === "sixteenth" && subdivision === 4) return ["1", "e", "&", "a"][offset];
       return String(offset + 1);
     });
     return [{ name, kind, labels, subdivision, unit }];
@@ -56,7 +58,14 @@ export function meterGrid(meter, kind) {
 
 export const meters = Object.fromEntries([...Object.keys(legacyMeters), ...namedMeters].map(key => [key, meterGrid(key)]));
 
-export const strokes = { X: "×", D: "↓", U: "↑", "-": "–" };
+const accents = { D: "Ð", U: "Ú", X: "×" };
+const plainStrokes = { "Ð": "D", "Ú": "U", "×": "X" };
+export const strokes = { X: "×", D: "↓", U: "↑", "-": "–", "Ð": "↓!", "Ú": "↑!", "×": "×!" };
+export const strokeType = stroke => plainStrokes[stroke] ?? stroke;
+export const isAccent = stroke => Object.hasOwn(plainStrokes, stroke);
+export const normalizePattern = text => text.toUpperCase().replace(/\s+/g, "").replace(/([DUX])!/g, (_, stroke) => accents[stroke]);
+export const formatPattern = (pattern, separator = " ") => [...pattern].map(stroke => isAccent(stroke)
+  ? strokeType(stroke) + "!" : stroke).join(separator);
 export const presets = {
   "Even downstrokes": [4, "D-D-D-D-", 80],
   "Folk strum": [4, "D-DU-UDU", 84],
@@ -70,16 +79,16 @@ export const validBpm = (bpm) => Number.isInteger(bpm) && bpm === clampBpm(bpm);
 
 export function readPattern(text, meter, kind) {
   const slots = meterGrid(meter, kind).labels.length;
-  const pattern = text.toUpperCase().replace(/\s+/g, "");
-  if (pattern.length !== slots || /[^DUX-]/.test(pattern)) {
-    throw new Error(`Enter ${slots} slots using D, U, X and -.`);
+  const pattern = normalizePattern(text);
+  if (pattern.length !== slots || /[^DUXÐÚ×-]/.test(pattern)) {
+    throw new Error(`Enter ${slots} slots using D, U, X and -. Add ! to accent a stroke.`);
   }
   return pattern;
 }
 
 export function resizePattern(text, meter, kind) {
   const slots = meterGrid(meter, kind).labels.length;
-  return text.toUpperCase().replace(/\s+/g, "").replace(/[^DUX-]/g, "-").slice(0, slots).padEnd(slots, "-");
+  return normalizePattern(text).replace(/[^DUXÐÚ×-]/g, "-").slice(0, slots).padEnd(slots, "-");
 }
 
 export function slotLabel(slot, size, subdivision = 2) {
@@ -100,7 +109,12 @@ export function strokeAt(song, slot, row = rowAt(song.changes, slot)) {
   const change = song.changes[row];
   const offset = slot - change.slot;
   if (change.localPattern) return change.localPattern[offset] ?? "-";
-  return song.pattern[(song.restart ? offset : slot) % song.pattern.length];
+  const bar = Math.floor(slot / song.barSlots);
+  const barPattern = song.barPatterns?.[bar];
+  const sectionPattern = song.sectionPatterns?.[change.section];
+  const pattern = barPattern ?? sectionPattern ?? song.pattern;
+  const anchor = barPattern ? bar * song.barSlots : sectionPattern ? song.sections[change.section].start : 0;
+  return pattern[(slot - (song.restart ? Math.max(change.slot, anchor) : anchor)) % pattern.length];
 }
 
 // Logical slots stay integers. Swing maps each offbeat onto two thirds of its pair.
@@ -130,11 +144,19 @@ export class RhythmTimeline {
   constructor(song, from, to, loop, countIn) {
     Object.assign(this, { song, from, to, loop });
     this.subdivision = song.grid.subdivision;
+    this.quartersPerPulse = meterTicks(song.grid.name).pulse / ticksPerQuarter;
     this.first = countIn ? -song.barSlots : 0;
     this.swing = song.kind === "swing";
     this.origin = this.sourceBeat(from);
     this.cycle = this.sourceBeat(to) - this.origin;
   }
+
+  rate(bpm) {
+    return quarterBpm(bpm, this.song.grid);
+  }
+
+  quarterAt(index) { return this.beatAt(index) * this.quartersPerPulse; }
+  indexAtQuarter(quarters) { return this.indexAt(quarters / this.quartersPerPulse); }
 
   sourceBeat(slot) {
     return this.swing ? swingPosition(slot, 2, false) * 2 / this.subdivision : slot / this.subdivision;
@@ -186,12 +208,16 @@ export class RhythmClock {
   }
 
   phaseAt(segment, time) {
-    return segment.paused ? segment.phase : this.timeline.indexAt(
-      this.timeline.beatAt(segment.phase) + (time - segment.time) * segment.bpm / 60);
+    if (segment.paused) return segment.phase;
+    const quarters = this.quarterAt(segment.phase) + (time - segment.time) * this.rate(segment.bpm) / 60;
+    return this.timeline.indexAtQuarter?.(quarters) ?? this.timeline.indexAt(quarters);
   }
 
+  quarterAt(index) { return this.timeline.quarterAt?.(index) ?? this.timeline.beatAt(index); }
+  rate(bpm) { return this.timeline.rate?.(bpm) ?? bpm; }
+
   onset(segment, index) {
-    return segment.time + (this.timeline.beatAt(index) - this.timeline.beatAt(segment.phase)) * 60 / segment.bpm;
+    return segment.time + (this.quarterAt(index) - this.quarterAt(segment.phase)) * 60 / this.rate(segment.bpm);
   }
 
   retime(time, bpm, paused, resumeDelay = 0.04, target) {
@@ -252,15 +278,25 @@ export class RhythmAudio {
     this.buffers = new Map();
     this.samples = new Map();
     this.guitarUntil = 0;
+    this.trackBuses = new Map();
+    this.noteUntil = 0;
     this.click = context.createGain();
     this.guitar = context.createGain();
     this.click.connect(context.destination);
     this.guitar.connect(context.destination);
   }
 
-  mix({ click, volume, guitar }) {
-    this.click.gain.value = click ? volume : 0;
+  mix({ click, volume, guitar, tracks, master = 1 }) {
+    this.click.gain.value = click ? volume * master : 0;
     this.guitar.gain.value = guitar ? 1 : 0;
+    if (tracks) {
+      const solo = tracks.some(item => item.solo);
+      for (const track of tracks) {
+        const unit = this.trackBuses.get(track.id);
+        if (unit) unit.gain.value = !track.mute && (!solo || track.solo)
+          ? master * track.volume / Math.sqrt(this.trackBuses.size) : 0;
+      }
+    }
   }
 
   sound(key, duration, sample) {
@@ -274,24 +310,36 @@ export class RhythmAudio {
     return this.buffers.get(key);
   }
 
-  queue(buffer, bus, time) {
+  queue(buffer, bus, time, accent = false) {
     const node = this.context.createBufferSource();
     node.buffer = buffer;
-    node.connect(bus);
+    const emphasis = accent ? this.context.createGain() : null;
+    if (emphasis) {
+      emphasis.gain.value = 1.25;
+      emphasis.connect(bus);
+    }
+    node.connect(emphasis ?? bus);
     this.sources.set(node, { time, bus });
     if (bus === this.guitar) this.guitarUntil = Math.max(this.guitarUntil, time + buffer.duration);
-    node.onended = () => { this.sources.delete(node); node.disconnect(); };
+    node.onended = () => { this.sources.delete(node); node.disconnect(); emphasis?.disconnect(); };
     node.start(time);
+  }
+
+  audibleUntil() {
+    return Math.max(this.noteUntil, this.guitar.gain.value ? this.guitarUntil : 0);
   }
 
   cancel(now, includePlaying) {
     this.guitarUntil = 0;
+    this.noteUntil = 0;
     for (const [node, { time, bus }] of this.sources) {
       if (includePlaying || time >= now) {
         node.stop();
         this.sources.delete(node);
       } else if (bus === this.guitar) {
         this.guitarUntil = Math.max(this.guitarUntil, time + node.buffer.duration);
+      } else if (node.buffer === undefined) {
+        this.noteUntil = Math.max(this.noteUntil, this.sources.get(node).end ?? 0);
       }
     }
   }
@@ -301,8 +349,10 @@ export class RhythmAudio {
     this.clickBuffer(false);
     const voices = [];
     const byChord = new Map();
+    const patterns = [song.pattern, ...Object.values(song.barPatterns ?? {}), ...Object.values(song.sectionPatterns ?? {})];
     for (const { chord, localPattern } of song.changes) {
-      for (const stroke of new Set(localPattern ?? song.pattern)) {
+      for (const rawStroke of new Set(localPattern ?? patterns.join(""))) {
+        const stroke = strokeType(rawStroke);
         if (stroke === "-") continue;
         const key = stroke === "X" ? "Muted strings" : chord;
         if (!byChord.has(key)) byChord.set(key, new Set());
@@ -312,7 +362,10 @@ export class RhythmAudio {
     for (const [chord, strokes] of byChord) {
       for (const stroke of strokes) {
         if (this.synthesized) this.synthesizeGuitar(chord, stroke);
-        else voices.push(this.prepareGuitar(chord, stroke, signal));
+        else voices.push(this.prepareGuitar(chord, stroke, signal).catch(error => {
+          if (signal.aborted) throw error;
+          this.synthesizeGuitar(chord, stroke);
+        }));
       }
     }
     await Promise.all(voices);
@@ -327,7 +380,7 @@ export class RhythmAudio {
     const muted = chord === "Muted strings";
     const notes = muted ? [45, 46, 47, 48, 49, 50] :
       [...chords[chord][1]].flatMap((fret, index) =>
-        fret === "x" ? [] : [guitarStrings[index][1] + Number(fret)]);
+        fret === "x" ? [] : [guitarStrings[index][1] + fretValue(fret)]);
     if (stroke === "U") notes.reverse();
     const frequencies = notes.map(note => 2 * Math.PI * 440 * 2 ** ((note - 69) / 12));
     this.sound(`${chord}-${stroke}`, 0.19, (t) => frequencies.reduce((sum, frequency, index) => {
@@ -378,9 +431,76 @@ export class RhythmAudio {
     this.buffers.set(`${chord}-${stroke}`, buffer);
   }
 
-  play({ time, beat, mainBeat, stroke, chord }) {
+  prepareTracks(tracks) {
+    const limiter = this.context.createDynamicsCompressor?.();
+    if (limiter) {
+      limiter.threshold.value = -8;
+      limiter.ratio.value = 12;
+      limiter.attack.value = 0.003;
+      limiter.release.value = 0.13;
+      limiter.connect(this.context.destination);
+    }
+    for (const track of tracks) {
+      const bus = this.context.createGain();
+      const panner = this.context.createStereoPanner?.();
+      if (panner) {
+        panner.pan.value = Number.isFinite(track.pan) ? Math.min(1, Math.max(-1, track.pan)) : 0;
+        bus.connect(panner);
+        panner.connect(limiter ?? this.context.destination);
+      } else bus.connect(limiter ?? this.context.destination);
+      this.trackBuses.set(track.id, bus);
+    }
+    this.clickBuffer(true);
+    this.clickBuffer(false);
+  }
+
+  playNote(note, time, duration) {
+    const context = this.context;
+    const bus = this.trackBuses.get(note.track);
+    const voice = context.createOscillator();
+    const envelope = context.createGain();
+    const end = time + Math.max(note.muted ? Math.min(duration, 0.055) : duration, 0.025);
+    const release = Math.max(time + 0.008, end - 0.025);
+    const strength = (note.velocity ?? (note.accent ? 1 : 0.7)) * 0.15;
+    voice.type = note.muted ? "triangle" : note.instrument === "bass" ? "sine" : "triangle";
+    const frequency = note.muted ? 62 : 440 * 2 ** ((note.pitch - 69) / 12);
+    voice.frequency.setValueAtTime(frequency, time);
+    const technique = note.articulation;
+    if (technique?.kind === "bend" || technique?.kind === "slide") {
+      voice.frequency.exponentialRampToValueAtTime(frequency * 2 ** ((technique.semitones ?? 1) / 12), release);
+    }
+    const soft = technique?.kind === "hammer-on" || technique?.kind === "pull-off";
+    envelope.gain.setValueAtTime(0, time);
+    envelope.gain.linearRampToValueAtTime(strength * (soft ? 0.55 : 1), time + (soft ? 0.008 : 0.006));
+    if (technique?.kind === "vibrato" && release - time > 0.04) {
+      for (let offset = 0.04, direction = 1; time + offset < release; offset += 0.08, direction *= -1) {
+        voice.frequency.linearRampToValueAtTime(frequency * 2 ** (direction / 60), time + offset);
+      }
+    }
+    envelope.gain.exponentialRampToValueAtTime(strength * 0.16, release);
+    envelope.gain.linearRampToValueAtTime(0, end);
+    voice.connect(envelope);
+    envelope.connect(bus);
+    this.sources.set(voice, { time, bus, end });
+    this.noteUntil = Math.max(this.noteUntil, end);
+    voice.onended = () => {
+      this.sources.delete(voice);
+      voice.disconnect();
+      envelope.disconnect();
+    };
+    voice.start(time);
+    voice.stop(end);
+  }
+
+  play({ time, index, tick, beat, mainBeat, stroke, chord, notes }, clock) {
+    for (const note of notes ?? []) {
+      const end = Math.min(note.end, clock.timeline.to);
+      const duration = clock.onset(clock, index + end - tick) - clock.onset(clock, index);
+      this.playNote(note, time + (note.spread ?? 0), Math.max(0, duration - (note.spread ?? 0)));
+    }
     if (mainBeat) this.queue(this.clickBuffer(beat === 0), this.click, time);
-    if (stroke === "X") this.queue(this.buffers.get("Muted strings-D"), this.guitar, time);
-    else if (stroke !== "-") this.queue(this.buffers.get(`${chord}-${stroke}`), this.guitar, time);
+    const attack = strokeType(stroke);
+    if (attack === "X") this.queue(this.buffers.get("Muted strings-D"), this.guitar, time, isAccent(stroke));
+    else if (stroke !== "-") this.queue(this.buffers.get(`${chord}-${attack}`), this.guitar, time, isAccent(stroke));
   }
 }

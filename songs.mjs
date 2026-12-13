@@ -1,6 +1,7 @@
-import { gridOptions, meterKey, slotLabel, strokeAt } from "./rhythm.mjs";
+import { songDocument } from "./music-document.mjs";
+import { formatPattern, gridOptions, meterKey, slotLabel, strokeAt } from "./rhythm.mjs";
 import { createRhythmPanel } from "./rhythm-ui.mjs";
-import { formatGuide, parseSongText, updateTimingHeaders } from "./song-format.mjs";
+import { formatGuide, metadataHeaders, parseSongText, updateMetadataHeaders, updateTimingHeaders } from "./song-format.mjs";
 
 export { parseSong } from "./song-format.mjs";
 
@@ -24,6 +25,7 @@ Pattern Folk: D - D U - U D U
 const dreamId = "builtin-dream";
 const chartFiles = [
   [dreamId, "dream-a-little-dream.txt"],
+  ["builtin-dream-triplet", "dream-a-little-dream-triplet.txt"],
   ["builtin-let-it-be", "let-it-be.txt"],
   ["builtin-blowin-in-the-wind", "blowin-in-the-wind.txt"],
   ["builtin-stand-by-me", "stand-by-me.txt"],
@@ -42,7 +44,8 @@ export function loadLibrary() {
         ids.add(entry.id);
         return true;
       });
-      return { songs, selected: saved.selected === "builtin-dream-triplet" ? dreamId : saved.selected };
+      const unavailable = saved.songs.filter(entry => !songs.includes(entry));
+      return { songs, selected: saved.selected, ...(unavailable.length ? { unavailable } : {}) };
     }
     const legacy = JSON.parse(localStorage.getItem(legacyKey));
     if (legacy) {
@@ -58,7 +61,9 @@ export function loadLibrary() {
 }
 
 export function saveLibrary(library) {
-  localStorage.setItem(libraryKey, JSON.stringify(library));
+  const { unavailable, ...data } = library;
+  localStorage.setItem(libraryKey, JSON.stringify(unavailable?.length
+    ? { ...data, songs: [...data.songs, ...unavailable] } : data));
 }
 
 function node(tag, text, className) {
@@ -73,7 +78,7 @@ function beatCount(slots, subdivision) {
 }
 
 function scheduledPattern(song, row, start, end) {
-  return Array.from({ length: end - start }, (_, index) => strokeAt(song, start + index, row)).join(" ");
+  return formatPattern(Array.from({ length: end - start }, (_, index) => strokeAt(song, start + index, row)).join(""));
 }
 
 function renderChart(song, target, preview = false) {
@@ -133,7 +138,7 @@ function renderChart(song, target, preview = false) {
           continue;
         }
         const fragment = node("span", "", "song-fragment");
-        const chord = node("strong", song.changes[change].chord);
+        const chord = node("strong", song.changes[change].symbol ?? song.changes[change].chord);
         fragment.append(chord, node("span", text || " "));
         phrase.append(fragment);
         chords[change] = chord;
@@ -147,7 +152,7 @@ function renderChart(song, target, preview = false) {
   return { chords, phrases };
 }
 
-export function createSongPractice(container, beforeStart) {
+export function createSongPractice(container, beforeStart, openTab, personal = []) {
   const get = id => container.querySelector(`#song-${id}`);
   const picker = get("picker");
   const editor = get("editor");
@@ -160,13 +165,36 @@ export function createSongPractice(container, beforeStart) {
   const firstBar = get("first");
   const seekBar = get("seek");
   const eventText = get("event");
+  const metadata = get("metadata");
+  const metadataInputs = metadataHeaders.map(name => {
+    const label = node("label", name);
+    const input = node("input");
+    input.type = name === "Chart URL" ? "url" : "text";
+    label.append(input);
+    metadata.append(label);
+    return input;
+  });
+  const syncMetadata = () => {
+    try {
+      const current = parseSongText(source.value, editing?.entry?.fallback);
+      metadataInputs.forEach((input, index) => {
+        input.value = current.meta[metadataHeaders[index].toLowerCase()] ?? "";
+      });
+    } catch { /* Leave the currently typed values available while chart text is invalid. */ }
+  };
+  metadataInputs.forEach(input => input.addEventListener("change", () => {
+    source.value = updateMetadataHeaders(source.value, metadataInputs.map(field => field.value));
+    closeTiming();
+  }));
+  source.addEventListener("change", syncMetadata);
   const timing = get("timing-fields");
   const timingButton = get("timing");
   const timingInputs = ["meter", "bpm", "division", "beats", "pattern", "mode"].map(name => get("timing-" + name));
   const [timingMeter, timingBpm, timingDivision, timingBeats, timingPattern, timingMode] = timingInputs;
   let timingDraft;
   const lastBar = get("last");
-  const builtins = [morning];
+  const personalEntry = doc => ({ id: doc.id, source: doc.meta.chartSource, doc });
+  const builtins = [morning, ...personal.map(personalEntry)];
   let library = loadLibrary();
   let song = parseSongText(morning.source);
   let selected = morning.id;
@@ -192,20 +220,23 @@ export function createSongPractice(container, beforeStart) {
     tools.open = false;
     get("performance-controls").append(actions);
     get("performance-cues").append(cues, status);
-    tools.append(settings.querySelector(".song-beats"));
+    tools.append(toolbar().querySelector(".rhythm-tempo"), settings.querySelector("[data-rhythm=slots]"), settings.querySelector(".song-beats"));
     get("performance-chart").append(sheet);
     sheet.scrollTop = 0;
-    performance.showModal();
+    if (performance.showModal) performance.showModal();
+    else performance.setAttribute("open", "");
     actions.querySelector('[data-rhythm="stop"]').focus({ preventScroll: true });
   }
 
   function closePerformance() {
     if (!playbackOrigin) return;
-    toolbar().append(get("performance-controls").firstElementChild);
+    toolbar().append(tools.querySelector(".rhythm-tempo"), get("performance-controls").firstElementChild);
     rhythm.append(...get("performance-cues").children);
+    settings.insertBefore(tools.querySelector("[data-rhythm=slots]"), settings.querySelector(".rhythm-settings"));
     settings.insertBefore(tools.querySelector(".song-beats"), settings.querySelector(".rhythm-settings"));
     settings.after(sheet);
-    performance.close();
+    if (performance.close) performance.close();
+    else performance.removeAttribute("open");
     playbackOrigin.focus({ preventScroll: true });
     playbackOrigin = undefined;
   }
@@ -217,12 +248,12 @@ export function createSongPractice(container, beforeStart) {
       ++countSelections;
       beforeStart();
     },
+    onStart: openPerformance, onStop: closePerformance,
     locked: [range, get("repeat"), firstBar, lastBar, patternPicker],
     custom() {
       if (!patternPicker.querySelector('[value=""]')) patternPicker.add(new Option("Custom", ""));
       patternPicker.value = "";
     },
-    onStart: openPerformance, onStop: closePerformance,
     onReady(ready) { get("seek-go").disabled = !ready; },
     read({ pattern }, preview) {
       const arranged = { ...song, pattern };
@@ -279,7 +310,7 @@ export function createSongPractice(container, beforeStart) {
     },
   });
 
-  settings.append(...rhythm.querySelectorAll(".song-beats, .rhythm-settings, .rhythm-mix"));
+  settings.append(...rhythm.querySelectorAll("[data-rhythm=slots], .song-beats, .rhythm-settings, .rhythm-mix"));
   performance.addEventListener("cancel", event => {
     event.preventDefault();
     controls.stop();
@@ -313,7 +344,7 @@ export function createSongPractice(container, beforeStart) {
     lastBar.value = bars;
     get("repeat").checked = false;
     controls.setPattern(song.meter, song.pattern, song.kind);
-    controls.setBpm(song.bpm);
+    controls.setBpm(entry.doc?.meta.practiceBpm ?? song.bpm);
     picker.value = entry.id;
     updateSongAction();
     get("status").textContent = "";
@@ -352,7 +383,7 @@ export function createSongPractice(container, beforeStart) {
 
   function updateSongAction() {
     editButton.textContent = selectedSavedSong() ? "Edit song" : "Customize copy";
-    editButton.disabled = Boolean(editing) || !picker.value;
+    get("tab").disabled = editButton.disabled = Boolean(editing) || !picker.value;
   }
 
   function openEditor(entry, copy = false) {
@@ -361,6 +392,8 @@ export function createSongPractice(container, beforeStart) {
     closeTiming();
     editing = { entry: copy ? undefined : entry, original: entry?.source ?? "" };
     source.value = editing.original;
+    for (const input of metadataInputs) input.value = "";
+    syncMetadata();
     player.hidden = true;
     editor.hidden = false;
     picker.disabled = get("add").disabled = true;
@@ -449,6 +482,10 @@ export function createSongPractice(container, beforeStart) {
     source.focus();
   });
 
+  get("tab").addEventListener("click", () => {
+    try { openTab(builtins.find(entry => entry.id === selected)?.doc ?? songDocument(song, selected)); }
+    catch (error) { get("status").textContent = error.message; }
+  });
   get("add").addEventListener("click", () => openEditor());
   editButton.addEventListener("click", () => {
     const saved = selectedSavedSong();
@@ -472,7 +509,7 @@ export function createSongPractice(container, beforeStart) {
     const id = previous?.id ?? (`saved-${globalThis.crypto?.randomUUID?.() ?? Date.now() + "-" + Math.random()}`);
     const entry = { id, source: source.value, fallback: previous?.fallback };
     const songs = previous ? library.songs.map(item => item.id === id ? entry : item) : [...library.songs, entry];
-    const next = { songs, selected: id };
+    const next = { ...library, songs, selected: id };
     try {
       saveLibrary(next);
     } catch {
@@ -528,6 +565,7 @@ export function createSongPractice(container, beforeStart) {
       if (source.value.trim() && source.value !== editing.original && source.value !== text &&
           !window.confirm("Replace the unsaved text with the example?")) return;
       source.value = text;
+      syncMetadata();
       closeTiming();
       get("preview-sheet").hidden = true;
       get("editor-error").textContent = "";
@@ -535,5 +573,38 @@ export function createSongPractice(container, beforeStart) {
     });
   });
 
-  return controls;
+  return {
+    ...controls,
+    addPersonal(doc, show) {
+      const index = builtins.findIndex(entry => entry.id === doc.id);
+      if (index >= 0) builtins[index] = personalEntry(doc);
+      else builtins.push(personalEntry(doc));
+      showPicker();
+      if (show) displaySelected(doc.id, true);
+      else if (countSelections === 0 && library.selected === doc.id && selected !== doc.id) displaySelected(doc.id);
+    },
+    stop() { controls.stop(); closePerformance(); },
+    usePattern(pattern) {
+      if (!editing) {
+        const saved = selectedSavedSong();
+        openEditor(saved ?? builtins.find(item => item.id === selected), !saved);
+      }
+      const draft = readEditor();
+      if (!draft) return;
+      if (draft.meter !== pattern.meter || draft.kind !== pattern.kind) {
+        get("editor-error").textContent = "Set the song meter and subdivision to match the practice pattern first.";
+        return;
+      }
+      const base = pattern.name.replace(/[:\r\n]/g, " ").trim() || "Practice";
+      let name = base.toLowerCase() === "mode" ? "Practice Mode" : base;
+      while (draft.patterns.some(item => item.name === name)) name += " copy";
+      const annotated = updateTimingHeaders(source.value, draft, [
+        draft.grid.name, String(draft.bpm), draft.kind, draft.meta["default chord beats"] ?? "",
+        draft.defaultPattern, draft.patternMode,
+      ]);
+      source.value = "Pattern " + name + ": " + formatPattern(pattern.pattern) + "\n" +
+        annotated.replace(/^Default Pattern:.*$/mi, "Default Pattern: " + name);
+      get("preview").click();
+    },
+  };
 }

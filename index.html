@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#223129">
-  <meta name="description" content="Practice guitar chord changes, tune your guitar, and track your personal bests.">
+  <meta name="description" content="Practice guitar chords, strumming, songs, and synchronized guitar and bass tablature.">
   <title>Guitar Chord Trainer</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=18">
-  <script type="module" src="./app.mjs?v=18"></script>
+  <link rel="stylesheet" href="./styles.css?v=22">
+  <script type="module" src="./app.mjs?v=22"></script>
 </head>
 <body>
   <header class="masthead">
@@ -18,7 +18,7 @@
       <img class="brand-icon" src="./icon-192.png" width="52" height="52" alt="">
       <div>
         <h1>Guitar Chord Trainer</h1>
-        <p>Drills, tuning, and practice history</p>
+        <p>Guitar and bass practice</p>
       </div>
       <button type="button" id="dark-mode" aria-pressed="false">Dark mode</button>
     </div>
@@ -27,15 +27,27 @@
     <nav class="navigation trainer-navigation" aria-label="Trainer">
       <button type="button" data-view="practice" aria-controls="practice" aria-current="page">Practice</button>
       <button type="button" data-view="songs" aria-controls="songs">Songs</button>
+      <button type="button" data-view="tab" aria-controls="tab">TAB Trainer</button>
+      <button type="button" data-view="help" aria-controls="help">Help</button>
       <button type="button" data-view="tuner" aria-controls="tuner">Tuner</button>
       <button type="button" data-view="history" aria-controls="history">History</button>
-      <button type="button" data-view="help" aria-controls="help">Help</button>
     </nav>
+    <button type="button" id="app-update" hidden>Update available</button>
     <section id="practice" aria-label="Practice">
       <div class="navigation practice-navigation" role="radiogroup" aria-label="Practice mode">
         <label><input type="radio" name="practice-mode" id="show-chords" aria-controls="chord-practice" checked><span>Chord drills</span></label>
         <label><input type="radio" name="practice-mode" id="show-strumming" aria-controls="strumming"><span>Strumming</span></label>
       </div>
+      <details class="practice-exercises">
+        <summary>Picking and bass exercises</summary>
+        <div class="rhythm-options">
+          <button type="button" data-exercise="Arpeggio">Arpeggio</button>
+          <button type="button" data-exercise="Scales">Scales</button>
+          <button type="button" data-exercise="Triads">Triads</button>
+          <button type="button" data-exercise="Riffs">Riffs</button>
+          <button type="button" data-exercise="Bass">Bass practice</button>
+        </div>
+      </details>
       <div id="chord-practice" class="practice-grid">
         <article class="panel shapes-panel">
           <div class="section-heading">
@@ -95,6 +107,25 @@
         </div>
         <p class="message">Play one bar on each chord from the drill.</p>
         <div id="strum-rhythm"></div>
+          <details>
+            <summary>Pattern tools</summary>
+            <div class="rhythm-options">
+              <button type="button" id="strum-clear">Clear</button>
+              <button type="button" id="strum-fill">Down on beats</button>
+              <button type="button" id="strum-alternate">Alternate D/U</button>
+              <button type="button" id="strum-duplicate-beat">First beat across bar</button>
+              <button type="button" id="strum-copy">Copy</button>
+              <button type="button" id="strum-paste">Paste</button>
+            </div>
+            <div class="rhythm-options">
+              <label>Pattern name <input id="strum-name"></label>
+              <button type="button" id="strum-save">Save as preset</button>
+              <button type="button" id="strum-update">Update saved preset</button>
+              <button type="button" id="strum-delete">Delete saved preset</button>
+              <button type="button" id="strum-use-song">Use in Song</button>
+            </div>
+            <p class="message" id="strum-library-status" role="status"></p>
+          </details>
       </article>
     </section>
     <section id="songs" aria-labelledby="songs-heading" hidden>
@@ -102,7 +133,9 @@
         <h2 id="songs-heading">Song practice</h2>
         <div class="rhythm-options song-library">
           <label>Song <select id="song-picker"></select></label>
+          <button type="button" id="song-tab">Open in TAB</button>
           <button type="button" id="song-add">Add song</button>
+          <label class="personal-song-import">Install personal song <input id="song-personal-file" type="file" accept=".json,application/json"></label>
           <button type="button" id="song-edit" disabled>Customize copy</button>
         </div>
         <p id="song-status" class="message" role="status"></p>
@@ -141,6 +174,7 @@
         </div>
         <div id="song-editor" class="song-editor" hidden>
           <h3 id="song-editor-heading">Add song</h3>
+          <details class="song-format"><summary>Song details</summary><div id="song-metadata" class="song-timing-fields"></div></details>
           <label for="song-source">Chord and lyric sheet</label>
           <textarea id="song-source" rows="12" spellcheck="false" aria-describedby="song-format song-editor-error"></textarea>
           <details class="song-format"><summary>Format guide</summary><p id="song-format" class="message"></p></details>
@@ -168,6 +202,182 @@
           <p id="song-editor-error" class="message pair-error" role="alert"></p>
           <div id="song-preview-sheet" class="song-sheet" aria-label="Song preview" tabindex="0" hidden></div>
         </div>
+      </article>
+    </section>
+
+    <section id="tab" aria-labelledby="tab-heading" hidden>
+      <article class="panel">
+        <h2 id="tab-heading">TAB Trainer</h2>
+        <div class="rhythm-options tab-editor">
+          <label>Document <select id="tab-library"></select></label>
+          <label>Search <input id="tab-search" type="search"></label>
+          <button type="button" id="tab-new">New TAB</button>
+          <button type="button" id="tab-duplicate">Duplicate</button>
+          <button type="button" id="tab-delete">Delete</button>
+          <button type="button" id="tab-json">Download JSON</button>
+          <button type="button" id="tab-text">Download TAB text</button>
+        </div>
+        <p id="tab-status" role="status" class="message"></p>
+        <div id="tab-player">
+          <div class="tab-toolbar">
+            <h3 id="tab-title"></h3>
+            <p id="tab-summary" class="message"></p>
+            <p id="tab-notes" class="message" hidden></p>
+            <div class="rhythm-options">
+              <button type="button" class="primary" id="tab-play">Play</button>
+              <button type="button" id="tab-pause" disabled>Pause</button>
+              <button type="button" id="tab-stop" disabled>Stop</button>
+              <button type="button" id="tab-restart">Restart</button>
+              <button type="button" id="tab-performance">Performance mode</button>
+              <label>Quarter-note BPM <input id="tab-bpm" type="number" min="10" max="600" inputmode="decimal"></label>
+              <button type="button" id="tab-tap">Tap tempo</button>
+            </div>
+            <details><summary>Range and mixer</summary>
+              <div class="rhythm-options">
+                <label>Section <select id="tab-section"></select></label>
+                <label>First bar <input id="tab-a" type="number" min="1"></label>
+                <label>Last bar <input id="tab-b" type="number" min="1"></label>
+                <label>A quarter <input type="text" id="tab-start-tick" placeholder="Use first bar"></label>
+                <label>B quarter <input type="text" id="tab-end-tick" placeholder="Use last bar"></label>
+                <label>Repeat count <input type="number" id="tab-repeat-count" min="0" max="999" value="0" title="Zero repeats without a limit"></label>
+                <label><input id="tab-loop" type="checkbox"> Repeat range</label>
+                <label><input id="tab-count" type="checkbox" checked> Count-in</label>
+                <label>Seek to bar <input id="tab-seek" type="number" min="1"></label>
+                <button type="button" id="tab-go">Go</button>
+                <label><input id="tab-awake" type="checkbox" checked> Keep screen awake</label>
+              </div>
+              <div class="rhythm-options">
+                <label><input id="tab-click" type="checkbox" checked> Metronome</label>
+                <label>Click volume <input id="tab-click-volume" type="range" min="0" max="1" step=".05" value=".55"></label>
+                <label>Master volume <input id="tab-master" type="range" min="0" max="1" step=".05" value=".85"></label>
+              </div>
+              <div id="tab-mixer-tracks"></div>
+            </details>
+          </div>
+          <div id="tab-sheet" aria-label="Tablature" tabindex="0"></div>
+          <p id="tab-position" class="target"></p>
+          <div class="tab-status-notes">
+            <div>Current <strong id="tab-current"></strong></div>
+            <div>Upcoming <strong id="tab-next"></strong></div>
+          </div>
+          <details>
+            <summary>Step mode</summary>
+            <div class="rhythm-options">
+              <button type="button" id="tab-previous">Previous step</button>
+              <button type="button" id="tab-next-step">Next step</button>
+              <button type="button" id="tab-hear-step">Hear step</button>
+              <label>Follow <select id="tab-step-track"></select></label>
+              <label><input id="tab-step-audio" type="checkbox"> Hear on step</label>
+            </div>
+          </details>
+        </div>
+        <details class="tab-editor">
+          <summary>Import and edit</summary>
+          <p class="message">Paste a TAB chart or canonical JSON. Preview the draft before saving it.</p>
+          <label for="tab-source">TAB text or music JSON</label>
+          <textarea id="tab-source" rows="9" spellcheck="false"></textarea>
+          <div class="rhythm-options">
+            <label>Open file <input id="tab-file" type="file" accept=".txt,.json,.tab"></label>
+            <label>ASCII timing estimate
+              <select id="tab-ascii-grid"><option value="straight">Eighths</option><option value="quarter">Quarters</option>
+                <option value="triplet">Triplets</option><option value="sixteenth">Sixteenths</option></select>
+            </label>
+            <button type="button" id="tab-example">Load example text</button>
+            <button type="button" id="tab-edit">Load current JSON</button>
+            <button type="button" id="tab-import">Preview draft</button>
+            <button type="button" id="tab-append">Add tracks to current</button>
+            <button type="button" id="tab-save">Save</button>
+          </div>
+          <fieldset>
+            <legend>Insert, edit or remove a note</legend>
+            <div class="rhythm-options">
+              <label>Track <select id="tab-note-track"></select></label>
+              <label>Start in quarters <input id="tab-note-start" value="0" inputmode="decimal"></label>
+              <label>Length in quarters <input id="tab-note-length" value="1/2" inputmode="decimal"></label>
+              <label>String <input id="tab-note-string" type="number" min="1" max="6" value="1"></label>
+              <label>Fret <input id="tab-note-fret" type="number" min="0" max="24" value="0"></label>
+              <label>Event <select id="tab-note-type"><option value="note">Note</option><option value="rest">Rest</option><option value="delete">Remove note</option></select></label>
+              <label><input id="tab-note-ring" type="checkbox"> Let ring</label>
+              <label><input id="tab-note-tie" type="checkbox"> Tie</label>
+              <button type="button" id="tab-note-apply">Apply to draft</button>
+            </div>
+          </fieldset>
+        </details>
+      </article>
+    </section>
+
+    <section id="help" aria-labelledby="help-heading" hidden>
+      <article class="panel">
+        <h2 id="help-heading">Help</h2>
+        <details><summary>Song practice and chart format</summary>
+        <h3>Practice a song</h3>
+        <p>Open <strong>Songs</strong> and choose a chart. Use <strong>Listen</strong> to hear the arrangement or <strong>Play Along</strong> to practice. The chart follows the active line and leaves room below it for the upcoming lyrics. Open <strong>Rhythm and seek</strong> to see the strumming pattern or jump to a bar.</p>
+        <h3>Keep the screen on</h3>
+        <p>Trainer asks your browser to keep the screen on during song playback, strumming practice, chord drills, input checks, and tuning. The request ends when you stop, pause playback, or leave the app. Keep Trainer visible and use a browser that supports Screen Wake Lock.</p>
+        <h3>Song chart format</h3>
+        <p>Choose <strong>Songs → Add song</strong>, paste a chart into <strong>Chord and lyric sheet</strong>, then select <strong>Preview</strong> and <strong>Save song</strong>. <strong>Customize copy</strong> starts with the chart of a built-in song.</p>
+        <pre aria-label="Example song chart"><code>Title: Evening Practice
+Meter: 2/4
+BPM: 89
+Subdivision: straight
+Default Chord Beats: 2
+Pattern Main: D - D U
+Default Pattern: Main
+Pattern Mode: Restart On Chord
+
+[Verse 1]
+[C]Walk with me [G]under the moon
+[F:4]Stay a little [Fm:4]longer
+[C]We'll be [Ab:1:D]home [G:1:D]by [C]dawn</code></pre>
+        <p>Put a section label on its own line and each chord immediately before the lyric where it starts. In 2/4, <code>[F:4]</code> lasts two bars and <code>[Ab:1:D]</code> plays one downstroke for one beat. <code>[C::D]</code> uses the default duration with a single downstroke.</p>
+        <p>Optional headers include <code>Artist</code>, <code>Key</code>, <code>Tuning</code>, <code>Capo</code>, and <code>Timing</code>. <code>Chart URL</code> adds a reference link to the chart.</p>
+        <details class="rhythm-disclosure song-format">
+          <summary>Meter, tempo and strumming reference</summary>
+          <p id="help-song-format" class="message"></p>
+        </details>
+        </details>
+        <details open><summary>TAB practice</summary>
+          <p>Open the Porch duet to practice guitar and bass together. Set a bar or section range, then use Play, Repeat range, or Step mode. Mixer Show controls visibility. Mute and Solo control sound.</p>
+          <p>String 1 is the highest string. Guitar starts on high E and bass starts on G. Fret 0 plays an open string. A step groups events at the same position, including rests and ties. Ties continue the previous attack.</p>
+        </details>
+        <details><summary>Chord library</summary>
+          <p>Use <code>[Fmaj7/C:1:D]</code> for a one-beat downstroke on Fmaj7 over C. Use <code>[C{high-g}]</code> to select C with a high G. The supported shapes are listed in the song chart reference above.</p>
+          <div class="rhythm-options">
+            <label>Find chord <input type="search" id="chord-search"></label>
+            <label>Voicing <select id="chord-library-picker"></select></label>
+            <button type="button" id="chord-library-hear">Hear chord</button>
+          </div>
+          <canvas id="chord-library-shape" width="240" height="254" role="img"></canvas>
+          <p id="chord-library-notes" class="message"></p>
+          <details>
+            <summary>Save a custom voicing</summary>
+            <div class="rhythm-options">
+              <label>Chord <select id="voicing-root"></select></label>
+              <label>Frets from low E to high E <input id="voicing-frets" spellcheck="false"></label>
+              <button type="button" id="voicing-save">Save voicing</button>
+            </div>
+            <p class="message">Enter six values with spaces. Use 0 for an open string and x for a muted string.</p>
+            <p id="voicing-status" class="message" role="status"></p>
+          </details>
+        </details>
+        <details><summary>TAB text and JSON</summary>
+          <p>In TAB Trainer, choose Load example text to see a complete chart. BPM and positions in TAB count quarter notes. The position @0 is the first downbeat. <code>@1/2 1/2 2:1 1:0</code> plays two strings together for half a quarter note. Use <code>rest</code> in place of string and fret. Add <code>tie</code> or <code>ring</code> after a note. Use JSON to preserve all supported fields.</p>
+        </details>
+        <details><summary>Playback and offline use</summary>
+          <p>Tap Play to allow browser audio. Keep the app visible while playing. Performance mode uses fullscreen where available and otherwise fills the app view. Wake lock depends on your browser and battery state.</p>
+          <p>Open the app online once so it can cache the practice screens and sample sounds. If the installed app looks stale, open it online and use Update available when prompted.</p>
+        </details>
+        <details>
+          <summary>Backup and restore</summary>
+          <div class="rhythm-options">
+            <button type="button" id="backup-download">Download backup</button>
+            <label>Choose backup <input type="file" id="backup-file" accept=".json,application/json"></label>
+            <button type="button" id="backup-merge" disabled>Merge</button>
+            <button type="button" id="backup-replace" disabled>Replace local data</button>
+          </div>
+          <p id="backup-status" class="message" role="status"></p>
+        </details>
+        <p class="message">Version 22</p>
       </article>
     </section>
 
@@ -218,36 +428,6 @@
         <ul class="history-list" id="history-list" aria-label="Completed drills"></ul>
       </article>
     </section>
-    <section id="help" aria-labelledby="help-heading" hidden>
-      <article class="panel song-panel help-panel">
-        <h2 id="help-heading">Help</h2>
-        <h3>Practice a song</h3>
-        <p>Open <strong>Songs</strong> and choose a chart. Use <strong>Listen</strong> to hear the arrangement or <strong>Play Along</strong> to practice. The chart follows the active line and leaves room below it for the upcoming lyrics. Open <strong>Rhythm and seek</strong> to see the strumming pattern or jump to a bar.</p>
-        <h3>Keep the screen on</h3>
-        <p>Trainer asks your browser to keep the screen on during song playback, strumming practice, chord drills, input checks, and tuning. The request ends when you stop, pause playback, or leave the app. Keep Trainer visible and use a browser that supports Screen Wake Lock.</p>
-        <h3>Song chart format</h3>
-        <p>Choose <strong>Songs → Add song</strong>, paste a chart into <strong>Chord and lyric sheet</strong>, then select <strong>Preview</strong> and <strong>Save song</strong>. <strong>Customize copy</strong> starts with the chart of a built-in song.</p>
-        <pre aria-label="Example song chart"><code>Title: Evening Practice
-Meter: 2/4
-BPM: 89
-Subdivision: straight
-Default Chord Beats: 2
-Pattern Main: D - D U
-Default Pattern: Main
-Pattern Mode: Restart On Chord
-
-[Verse 1]
-[C]Walk with me [G]under the moon
-[F:4]Stay a little [Fm:4]longer
-[C]We'll be [Ab:1:D]home [G:1:D]by [C]dawn</code></pre>
-        <p>Put a section label on its own line and each chord immediately before the lyric where it starts. In 2/4, <code>[F:4]</code> lasts two bars and <code>[Ab:1:D]</code> plays one downstroke for one beat. <code>[C::D]</code> uses the default duration with a single downstroke.</p>
-        <p>Optional headers include <code>Artist</code>, <code>Key</code>, <code>Tuning</code>, <code>Capo</code>, and <code>Timing</code>. <code>Chart URL</code> adds a reference link to the chart.</p>
-        <details class="rhythm-disclosure song-format">
-          <summary>Meter, tempo and strumming reference</summary>
-          <p id="help-song-format" class="message"></p>
-        </details>
-      </article>
-    </section>
   </main>
   <template id="rhythm-controls">
     <div class="rhythm-toolbar">
@@ -270,11 +450,12 @@ Pattern Mode: Restart On Chord
       <div>Next chord <strong data-rhythm="next">—</strong></div>
       <span class="target" data-rhythm="position"></span>
     </div>
+    <p data-rhythm="slots" class="message"></p>
     <div class="song-beats" data-rhythm="grid" role="group" aria-label="Strumming pattern"></div>
     <div class="rhythm-settings">
       <label>Meter <select data-rhythm="meter"></select></label>
       <label>Subdivision <select data-rhythm="subdivision"></select></label>
-      <label>Pattern (D / U / X / -) <input data-rhythm="pattern" type="text" spellcheck="false"></label>
+      <label>Pattern (D / U / X / -, ! for accents) <input data-rhythm="pattern" type="text" spellcheck="false"></label>
     </div>
     <div class="rhythm-options rhythm-mix">
       <label><input data-rhythm="click" type="checkbox" checked> Metronome</label>
