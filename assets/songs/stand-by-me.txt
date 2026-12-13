@@ -6,7 +6,7 @@ Capo: None
 Meter: 4/4
 BPM: 92
 Subdivision: straight
-Timing: Simplified chord-only practice arrangement in G
+Timing: Simplified chord-only practice arrangement in G — partial progression, no lyrics; not a complete song
 Pattern Main: D - D - D - D -
 Chart URL: https://www.justinguitar.com/songs/ben-e-king-stand-by-me-chords-tabs-guitar-lesson-bs-323
 
