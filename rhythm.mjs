@@ -74,7 +74,7 @@ export const presets = {
   "2/4 Basic": [2, "D-D-", 60],
   "6/8 Basic": [6, "D--D--", 60],
 };
-export const clampBpm = (bpm) => Math.min(150, Math.max(40, Math.round(bpm)));
+export const clampBpm = (bpm) => Math.min(240, Math.max(40, Math.round(bpm)));
 export const validBpm = (bpm) => Number.isInteger(bpm) && bpm === clampBpm(bpm);
 
 export function readPattern(text, meter, kind) {
@@ -414,7 +414,25 @@ export class RhythmAudio {
   }
 
   async prepareGuitar(chord, stroke, signal) {
-    const notes = await Promise.all(guitarSamplePaths(chord, stroke).map((path) => this.sample(path, signal)));
+    const available = ["013","023","01234","01234","0123","01234"];
+    const mutedChord = chord === "Muted strings";
+    let voices = mutedChord ? [{path:stroke==="D"?"muted-1.wav":"muted-2.wav",rate:1}] :
+      [...chords[chord][1]].flatMap((fret,index)=>{
+        if(fret==="x")return [];
+        const target=fretValue(fret);
+        const nearest=[...available[index]].map(Number).reduce((a,b)=>Math.abs(b-target)<Math.abs(a-target)?b:a);
+        return [{path:"meta-steel/"+stringNames[index]+"-"+nearest+"-"+stroke.toLowerCase()+".wav",rate:2**((target-nearest)/12)}];
+      });
+    if(!mutedChord&&stroke==="U")voices.reverse();
+    const notes = await Promise.all(voices.map(async ({path,rate})=>{
+      const source=await this.sample(path,signal);
+      if(rate===1)return source;
+      const length=Math.max(1,Math.floor(source.length/rate));
+      const buffer=this.context.createBuffer(1,length,source.sampleRate);
+      const input=source.getChannelData(0),output=buffer.getChannelData(0);
+      for(let i=0;i<length;i++){const position=i*rate, left=Math.floor(position), fraction=position-left;output[i]=input[left]*(1-fraction)+(input[Math.min(left+1,input.length-1)]??0)*fraction;}
+      return buffer;
+    }));
     if (signal.aborted) return;
     const rate = this.context.sampleRate;
     const muted = chord === "Muted strings";
