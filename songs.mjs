@@ -168,7 +168,7 @@ function renderChart(song, target, preview = false, actions = {}) {
   return { chords, phrases };
 }
 
-export function createSongPractice(container, beforeStart, openTab, personal = []) {
+export function createSongPractice(container, beforeStart, openTab, personal = [], changeInstalled = () => { throw new Error('Installed song management unavailable.'); }) {
   const get = id => container.querySelector(`#song-${id}`);
   const picker = get("picker");
   const editor = get("editor");
@@ -455,7 +455,7 @@ export function createSongPractice(container, beforeStart, openTab, personal = [
   }
 
   function showPicker() {
-    const groups = [["Built-in songs", builtins], ["Saved songs", library.songs]];
+    const groups = [["Built-in songs", builtins.filter(entry=>!entry.doc)], ["Installed personal songs", builtins.filter(entry=>entry.doc)], ["Saved songs", library.songs]];
     picker.replaceChildren(...groups.map(([label, entries]) => {
       const group = node("optgroup");
       group.label = label;
@@ -480,6 +480,8 @@ export function createSongPractice(container, beforeStart, openTab, personal = [
   function updateSongAction() {
     editButton.textContent = selectedSavedSong() ? "Edit song" : "Customize copy";
     get("tab").disabled = editButton.disabled = Boolean(editing) || !picker.value;
+    get("manage").disabled=Boolean(editing);
+    get("delete-song").disabled=Boolean(editing)||!(selectedSavedSong()||builtins.find(entry=>entry.id===picker.value&&entry.doc));
   }
 
   function openEditor(entry, copy = false) {
@@ -583,6 +585,102 @@ export function createSongPractice(container, beforeStart, openTab, personal = [
     catch (error) { get("status").textContent = error.message; }
   });
   get("add").addEventListener("click", () => openEditor());
+  const manager=get("manage-dialog"), manageList=get("manage-list"), manageStatus=get("manage-status");
+  const checked=new Set();
+  function personalEntries(){return [...library.songs,...builtins.filter(e=>e.doc)];}
+  function titleOf(entry){return parseSongText(entry.source,entry.fallback).meta.title;}
+  function renamedSource(entry,title){
+    const meta=parseSongText(entry.source,entry.fallback).meta;
+    return updateMetadataHeaders(entry.source,metadataHeaders.map(name=>name==="Title"?title:meta[name.toLowerCase()]??""));
+  }
+  function applyManagement(ids, action, title){
+    if(editing)throw new Error("Finish the current edit first.");
+    const entries=personalEntries().filter(e=>ids.includes(e.id));
+    if(!entries.length)return;
+    const saved=entries.filter(e=>!e.doc);
+    const installed=entries.filter(e=>e.doc);
+    const next={...library,songs:[...library.songs]};
+    let target=selected;
+    const updates=[];
+    if(action==="delete"){
+      next.songs=next.songs.filter(e=>!ids.includes(e.id));
+      for(const entry of installed)updates.push({id:entry.id,doc:null});
+      if(ids.includes(selected))target=next.songs[0]?.id??morning.id;
+    }else{
+      const entry=entries[0];
+      const chart=renamedSource(entry,title);
+      parseSongText(chart,entry.fallback);
+      if(action==="rename"&&entry.doc){
+        updates.push({id:entry.id,doc:{...entry.doc,meta:{...entry.doc.meta,title,chartSource:chart}}});
+      }else if(action==="copy"&&entry.doc){
+        const id="builtin-personal-"+(globalThis.crypto?.randomUUID?.()??Date.now()+"-"+Math.random());
+        updates.push({id,doc:{...entry.doc,id,meta:{...entry.doc.meta,title,chartSource:chart}}});target=id;
+      }else if(action==="rename"){
+        next.songs=next.songs.map(e=>e.id===entry.id?{...e,source:chart}:e);
+      }else{
+        const id="saved-"+(globalThis.crypto?.randomUUID?.()??Date.now()+"-"+Math.random());
+        next.songs.push({id,source:chart,fallback:entry.fallback});target=id;
+      }
+    }
+    next.selected=target;
+    controls.stop();patternTransport.stop();
+    // Two libraries are stored separately. Roll back the chart library if the TAB write fails.
+    const previous=library;
+    saveLibrary(next);
+    try{if(updates.length)changeInstalled(updates);}
+    catch(error){saveLibrary(previous);throw error;}
+    library=next;
+    for(const update of updates){
+      const index=builtins.findIndex(e=>e.id===update.id);
+      if(update.doc){if(index>=0)builtins[index]=personalEntry(update.doc);else builtins.push(personalEntry(update.doc));}
+      else if(index>=0)builtins.splice(index,1);
+    }
+    ++countSelections;
+    showPicker();displaySelected(target);
+    checked.clear();
+    renderManager();
+    const message=action==="delete"?"Deleted "+entries.length+" personal song(s).":action==="copy"?"Song duplicated.":"Song renamed.";
+    manageStatus.textContent=get("status").textContent=message;
+  }
+  function manageAction(ids,action){
+    try{
+      const entries=personalEntries().filter(e=>ids.includes(e.id));
+      if(!entries.length)return;
+      if(action==="delete"){
+        const extra=entries.some(e=>e.doc)?" Associated installed TAB arrangements will also be deleted.":"";
+        if(!confirm("Delete "+entries.map(titleOf).join(", ")+" from this device?"+extra))return;
+        applyManagement(ids,action);
+      }else{
+        const title=prompt(action==="rename"?"New song title":"Title of the copy",titleOf(entries[0])+(action==="copy"?" (copy)":""));
+        if(title===null||!title.trim())return;
+        if(/[\r\n]/.test(title))throw new Error("Use a single-line title.");
+        applyManagement(ids,action,title.trim());
+      }
+    }catch(error){manageStatus.textContent=get("status").textContent=error.message;}
+  }
+  function renderManager(){
+    const entries=personalEntries();
+    manageList.replaceChildren();
+    for(const entry of entries){
+      const row=node("div","","song-manage-row");
+      const label=node("label");
+      const box=node("input");box.type="checkbox";box.checked=checked.has(entry.id);
+      box.onchange=()=>{if(box.checked)checked.add(entry.id);else checked.delete(entry.id);get("delete-selected").disabled=!checked.size;};
+      label.append(box,node("span",titleOf(entry)+(entry.doc?" · TAB":"")));
+      row.append(label);
+      for(const [action,text] of [["rename","Rename"],["copy","Duplicate"],["delete","Delete"]]){
+        const b=node("button",text);b.type="button";b.onclick=()=>manageAction([entry.id],action);row.append(b);
+      }
+      manageList.append(row);
+    }
+    if(!entries.length)manageList.append(node("p","No personal songs."));
+    get("delete-selected").disabled=!checked.size;
+  }
+  get("manage").onclick=()=>{checked.clear();manageStatus.textContent="";renderManager();manager.showModal();};
+  get("manage-close").onclick=()=>manager.close();
+  get("delete-selected").onclick=()=>manageAction([...checked],"delete");
+  get("delete-song").onclick=()=>manageAction([picker.value],"delete");
+
   const importFiles=get("import-files");
   const exportSongs=get("export-library");
   importFiles.addEventListener("change",async()=>{

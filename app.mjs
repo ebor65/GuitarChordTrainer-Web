@@ -7,7 +7,7 @@ import { keepScreenAwake } from "./performance.mjs";
 import { pitchName } from "./music-document.mjs";
 import { arrangement, RhythmTimeline } from "./rhythm.mjs";
 import { createTransport } from "./transport.mjs";
-import { installPersonalSong, personalSongs } from "./tab-library.mjs";
+import { installPersonalSong, personalSongs, loadDocuments, saveDocuments } from "./tab-library.mjs";
 import { createTabTrainer } from "./tab-trainer.mjs";
 import { createSongPractice } from "./songs.mjs";
 import { createStrumming } from "./rhythm-ui.mjs";
@@ -60,7 +60,17 @@ try { installedSongs = personalSongs(); } catch { /* TAB Trainer reports storage
 const songPractice = createSongPractice(element("songs"), () => stopSession(""), doc => {
   document.querySelector('[data-view="tab"]').click();
   tabTrainer.open(doc);
-}, installedSongs);
+}, installedSongs, updates => {
+  const docs = loadDocuments();
+  const next = new Map(docs.map(doc=>[doc.id,doc]));
+  for(const {id,doc} of updates){
+    const existing=next.get(id);
+    if(existing && !existing.meta.personalBuiltIn)throw new Error("Cannot change a non-personal TAB document.");
+    if(doc)next.set(id,doc);else next.delete(id);
+  }
+  saveDocuments([...next.values()]);
+  tabTrainer.refreshLibrary();
+});
 function installSong(doc, show) {
   const personal = installPersonalSong(doc);
   tabTrainer.refreshLibrary();

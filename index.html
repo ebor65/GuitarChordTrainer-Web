@@ -9,8 +9,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=26">
-  <script type="module" src="./app.mjs?v=26"></script>
+  <link rel="stylesheet" href="./styles.css?v=27">
+  <script type="module" src="./app.mjs?v=27"></script>
 </head>
 <body>
   <header class="masthead">
@@ -139,8 +139,17 @@
           <button type="button" id="song-export-library">Export all personal songs</button>
           <label class="personal-song-import">Install personal song <input id="song-personal-file" type="file" accept=".json,application/json"></label>
           <button type="button" id="song-edit" disabled>Customize copy</button>
+          <button type="button" id="song-delete-song" disabled>Delete song</button>
+          <button type="button" id="song-manage">Manage songs</button>
         </div>
         <p id="song-status" class="message" role="status"></p>
+        <dialog id="song-manage-dialog" aria-labelledby="song-manage-title">
+          <h3 id="song-manage-title">Manage personal songs</h3>
+          <p>Built-in songs are protected. Deleting an installed personal song also removes its associated TAB.</p>
+          <div id="song-manage-list"></div>
+          <div class="rhythm-options"><button type="button" id="song-delete-selected" disabled>Delete selected</button><button type="button" id="song-manage-close">Close</button></div>
+          <p id="song-manage-status" role="status" class="message"></p>
+        </dialog>
         <div id="song-player">
           <div id="song-rhythm"></div>
           <details id="song-settings" class="rhythm-disclosure">
@@ -370,7 +379,7 @@ Pattern Mode: Restart On Chord
           <p>Open the app online once so it can cache the practice screens and sample sounds. If the installed app looks stale, open it online and use Update available when prompted.</p>
         </details>
         <details>
-          <summary>Backup and restore · v26</summary>
+          <summary>Backup and restore · v27</summary>
           <p id="backup-last" class="message"></p>
           <p class="message">Save a dated backup to your cloud drive after changing your library. Import song files in Songs for individual charts or exported song collections.</p>
           <div class="rhythm-options">

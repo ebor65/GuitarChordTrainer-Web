@@ -18,6 +18,32 @@ const example = importDocument(tabExample, "builtin-porch-duet");
 const quarterText = ticks => Number((ticks / ticksPerQuarter).toFixed(3));
 
 
+function durationMark(duration, rest) {
+  const mark=element("span","","tab-duration");
+  const ns="http://www.w3.org/2000/svg";
+  const svg=document.createElementNS(ns,"svg");
+  svg.setAttribute("viewBox","0 0 24 30");
+  svg.setAttribute("aria-hidden","true");
+  function shape(tag,attrs){const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);svg.append(n);return n;}
+  const triplet=[16,32,64,128].includes(duration);
+  const base=triplet?duration*1.5:duration;
+  const dotted=[36,72,144,288].includes(base);
+  const length=dotted?base/1.5:base;
+  if(rest){
+    if(length>=192)shape("rect",{x:5,y:length===384?10:15,width:12,height:4,fill:"currentColor"});
+    else if(length===96)shape("path",{d:"M9 3 L15 10 L9 16 L14 22 L9 25",fill:"none",stroke:"currentColor","stroke-width":2});
+    else {shape("circle",{cx:7,cy:7,r:2.5,fill:"currentColor"});shape("path",{d:"M7 7 Q13 12 16 6 L9 26",fill:"none",stroke:"currentColor","stroke-width":1.8});if(length<=24)shape("path",{d:"M6 14 Q11 18 13 13",fill:"none",stroke:"currentColor","stroke-width":1.8});}
+  }else{
+    shape("ellipse",{cx:8,cy:21,rx:5,ry:3.5,transform:"rotate(-20 8 21)",fill:length>=192?"none":"currentColor",stroke:"currentColor","stroke-width":1.5});
+    if(length<384)shape("path",{d:"M12 20 V3",stroke:"currentColor","stroke-width":1.5,fill:"none"});
+    if(length<=48)shape("path",{d:"M12 3 Q22 7 17 14",stroke:"currentColor","stroke-width":1.6,fill:"none"});
+    if(length<=24)shape("path",{d:"M12 8 Q22 12 17 19",stroke:"currentColor","stroke-width":1.6,fill:"none"});
+  }
+  if(dotted)shape("circle",{cx:18,cy:21,r:1.6,fill:"currentColor"});
+  if(triplet){const t=shape("text",{x:20,y:9,"font-size":9,"text-anchor":"middle",fill:"currentColor"});t.textContent="3";}
+  if(![16,24,32,36,48,64,72,96,128,144,192,288,384].includes(duration)){mark.textContent=quarterText(duration)+"q";return mark;}
+  mark.append(svg);return mark;
+}
 const categories = ["Scales","Triads","Arpeggio","Riffs","Techniques","Bass","Duets"];
 function categoryOf(entry, personal=false) {
   if (personal) return "Personal";
@@ -279,8 +305,9 @@ export function createTabTrainer(panel) {
     }
     const ordered = [...ticks].sort((a, b) => a - b);
     const system = element("div", "", "tab-system");
-    system.style.minWidth = Math.max(10, ordered.length * 1.65 + 3) + "rem";
-    const columns = ordered.map((tick, i) => Math.max(24, (ordered[i + 1] ?? bar.end) - tick) + "fr");
+    system.style.minWidth = Math.max(0, ordered.length * 18 + 40) + "px";
+    if (ordered.length > 10) card.classList.add("tab-dense");
+    const columns = ordered.map((tick, i) => "minmax(0," + Math.max(24, (ordered[i + 1] ?? bar.end) - tick) + "fr)");
     system.style.gridTemplateColumns = "2.5rem " + columns.join(" ");
     system.append(element("span"));
     for (const tick of ordered) {
@@ -313,7 +340,8 @@ export function createTabTrainer(panel) {
           const note = eventGroups.get(tick).find(event => event.type === "note" && event.string === index + 1);
           const sign = note?.tie ? "⌒" : note?.articulation ?
             ({ "hammer-on": "h", "pull-off": "p", slide: "/", bend: "b", vibrato: "~" })[note.articulation.kind] : note?.letRing ? "̄" : "";
-          const value = element("span", note ? (note.muted ? "×" : note.fret) + sign : "", "tab-cell");
+          const value = element("span", "", "tab-cell");
+          if (note) value.append(element("b", String(note.muted ? "×" : note.fret) + sign, "tab-fret"));
           if (note?.accent) value.classList.add("tab-accent");
           value.dataset.tick = tick;
           if (note) value.title = "String " + note.string + ", fret " + note.fret + ", " + quarterText(note.duration) + " quarters";
@@ -328,8 +356,7 @@ export function createTabTrainer(panel) {
         rhythm.dataset.tick=tick;
         for(const duration of durations) {
           const rest=events.every(e=>e.type==="rest");
-          const symbols=rest?{384:"𝄻",192:"𝄼",96:"𝄽",48:"𝄾",24:"𝄿"}:{384:"𝅝",192:"𝅗𝅥",96:"♩",48:"♪",24:"𝅘𝅥𝅯",144:"♩.",72:"♪."};
-          const mark=element("span",symbols[duration]??(quarterText(duration)+"q"));
+          const mark=durationMark(duration,rest);
           mark.title=quarterText(duration)+" quarter notes"+(rest?" rest":"");
           rhythm.append(mark);
         }
@@ -661,6 +688,7 @@ export function createTabTrainer(panel) {
   return { refreshLibrary() {
     library = loadDocuments();
     libraryError = undefined;
+    if (doc.meta.personalBuiltIn && !library.some(item => item.id === doc.id)) load(example);
     showLibrary();
   }, openExercise(topic) {
     const exercise = exerciseDocuments.find(item => item.meta.tags.includes(topic));
