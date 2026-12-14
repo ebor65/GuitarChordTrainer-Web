@@ -464,33 +464,44 @@ export class RhythmAudio {
 
   async prepareTabSamples(timeline, signal) {
     if (this.synthesized) return;
-    const strings = new Set();
+    const available = ["013","023","01234","01234","0123","01234"];
+    const wanted = new Map();
     for (const [tick, notes] of timeline.attacks) {
       if (tick < timeline.from || tick >= timeline.to) continue;
-      for (const note of notes) if (note.instrument === "guitar" && !note.muted && note.string >= 1 && note.string <= 6) strings.add(note.string);
-    }
-    // Six open-string recordings, transposed to the requested MIDI pitch.
-    // Avoid loading an entire fret library on mobile devices.
-    await Promise.all([...strings].map(async string => {
-      try {
-        const buffer = await this.sample("meta-steel/" + stringNames[6-string] + "-0-d.wav", signal);
-        if (!signal.aborted && buffer.duration > 0.02) this.tabSamples.set(string, buffer);
-      } catch (error) {
-        if (signal.aborted) throw error;
+      for (const note of notes) {
+        if(note.instrument !== "guitar") continue;
+        const key = this.tabSampleKey(note);
+        if(wanted.has(key))continue;
+        if(note.muted){wanted.set(key,{path:"muted-1.wav",pitch:note.pitch});continue;}
+        const i=6-note.string, base=guitarStrings[i][1];
+        const fret=[...available[i]].map(Number).reduce((a,b)=>Math.abs(base+b-note.pitch)<Math.abs(base+a-note.pitch)?b:a);
+        wanted.set(key,{path:"meta-steel/"+stringNames[i]+"-"+fret+"-d.wav",pitch:base+fret});
       }
-    }));
+    }
+    await Promise.all([...wanted].map(async ([key,item])=>{
+      const buffer=await this.sample(item.path,signal);
+      if(buffer.duration<=0.02)throw new Error("Guitar recording is too short.");
+      this.tabSamples.set(key,{buffer,pitch:item.pitch});
+    })).catch(error=>{
+      if(signal.aborted)throw error;
+      throw new Error("Natural guitar recordings unavailable. Choose Synth Guitar or reconnect and retry.");
+    });
   }
 
-  playSampleNote(note, time, duration, buffer) {
+  tabSampleKey(note){return note.muted?"muted":note.string+":"+note.pitch;}
+
+  playSampleNote(note, time, duration, sample) {
     const context = this.context, bus = this.trackBuses.get(note.track);
     const voice = context.createBufferSource(), envelope = context.createGain();
-    const rate = 2 ** ((note.pitch - guitarStrings[6-note.string][1]) / 12);
+    const {buffer,pitch}=sample;
+    const rate = note.muted ? 1 : 2 ** ((note.pitch - pitch) / 12);
     const technique = note.articulation;
     const bend = technique?.kind === "slide" || technique?.kind === "bend";
     const target = bend ? rate * 2 ** ((technique.semitones ?? 1) / 12) : rate;
     // Fall back for notes too long for the transposed recording.
     const maxRate = Math.max(rate, target) * 1.02;
-    if (buffer.duration / maxRate < duration) return false;
+    duration = Math.min(duration, buffer.duration / maxRate);
+    if(duration < 0.005)return false;
     const end = time + duration, release = Math.max(time + duration * 0.5, end - 0.025);
     const soft = technique?.kind === "hammer-on" || technique?.kind === "pull-off";
     const gain = (note.velocity ?? (note.accent ? 1 : 0.7)) * (soft ? 0.22 : 0.4);
@@ -503,7 +514,7 @@ export class RhythmAudio {
     }
     envelope.gain.setValueAtTime(0,time);
     envelope.gain.linearRampToValueAtTime(gain,time+Math.min(0.005,duration*0.25));
-    envelope.gain.setValueAtTime(gain,release);
+    envelope.gain.exponentialRampToValueAtTime(Math.max(0.0001,gain*Math.exp(-1.6*(release-time))),release);
     envelope.gain.linearRampToValueAtTime(0,end);
     voice.connect(envelope); envelope.connect(bus);
     this.sources.set(voice,{time,bus,end});
@@ -514,8 +525,11 @@ export class RhythmAudio {
   }
 
   playNote(note, time, duration) {
-    const sample = note.instrument === "guitar" && !note.muted && this.tabSamples.get(note.string);
-    if (sample && duration >= 0.025 && this.playSampleNote(note,time,duration,sample)) return;
+    if(note.instrument === "guitar" && !this.synthesized){
+      const sample=this.tabSamples.get(this.tabSampleKey(note));
+      if(sample)this.playSampleNote(note,time,Math.max(0.005,duration),sample);
+      return;
+    }
     const context = this.context;
     const bus = this.trackBuses.get(note.track);
     const voice = context.createOscillator();
