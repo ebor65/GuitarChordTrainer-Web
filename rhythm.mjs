@@ -277,8 +277,9 @@ const bassHarmonics = Object.freeze({
   tablet: [0,1,0.65,0.38,0.20,0.10,0.05],
 });
 export class RhythmAudio {
-  constructor(context, synthesized = false, bassSound = "tablet") {
+  constructor(context, synthesized = false, bassSound = "tablet", sustain = 1) {
     this.synthesized = synthesized;
+    this.sustain = [0.65,1,1.5].includes(sustain)?sustain:1;
     this.bassSound = Object.hasOwn(bassHarmonics,bassSound) ? bassSound : "tablet";
     this.context = context;
     this.sources = new Map();
@@ -498,7 +499,7 @@ export class RhythmAudio {
     const technique = note.articulation;
     const bend = technique?.kind === "slide" || technique?.kind === "bend";
     const target = bend ? rate * 2 ** ((technique.semitones ?? 1) / 12) : rate;
-    // Fall back for notes too long for the transposed recording.
+    // Natural samples end without switching timbre.
     const maxRate = Math.max(rate, target) * 1.02;
     duration = Math.min(duration, buffer.duration / maxRate);
     if(duration < 0.005)return false;
@@ -514,7 +515,7 @@ export class RhythmAudio {
     }
     envelope.gain.setValueAtTime(0,time);
     envelope.gain.linearRampToValueAtTime(gain,time+Math.min(0.005,duration*0.25));
-    envelope.gain.exponentialRampToValueAtTime(Math.max(0.0001,gain*Math.exp(-1.6*(release-time))),release);
+    envelope.gain.exponentialRampToValueAtTime(Math.max(0.0001,gain*Math.exp(-1.6*(release-time)/this.sustain)),release);
     envelope.gain.linearRampToValueAtTime(0,end);
     voice.connect(envelope); envelope.connect(bus);
     this.sources.set(voice,{time,bus,end});
@@ -561,7 +562,7 @@ export class RhythmAudio {
         voice.frequency.linearRampToValueAtTime(frequency * 2 ** (direction / 60), time + offset);
       }
     }
-    envelope.gain.exponentialRampToValueAtTime(strength * 0.16, release);
+    envelope.gain.exponentialRampToValueAtTime(strength * Math.pow(0.16,1/this.sustain), release);
     envelope.gain.linearRampToValueAtTime(0, end);
     voice.connect(envelope);
     envelope.connect(bus);
