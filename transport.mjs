@@ -36,7 +36,7 @@ export function createTransport({ onFrame, onState, onError, contextFactory } = 
     onFrame?.(frame.pulse);
   }
 
-  async function start(timeline, bpm, { synthesized = false, bassSound = "tablet", mix, preview = false } = {}) {
+  async function start(timeline, bpm, { synthesized = false, bassSound = "tablet", sustain = 1, mix, preview = false } = {}) {
     if (session) return;
     active?.();
     active = stop;
@@ -48,7 +48,7 @@ export function createTransport({ onFrame, onState, onError, contextFactory } = 
       current.context = context;
       await context.resume();
       if (session !== current) return;
-      const audio = new RhythmAudio(context, synthesized, bassSound);
+      const audio = new RhythmAudio(context, synthesized, bassSound, sustain);
       current.audio = audio;
       if (timeline.song) await audio.prepare(timeline.song, current.load.signal);
       else {

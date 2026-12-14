@@ -507,3 +507,5 @@ body:has(#song-performance[open]) { overflow: hidden; }
 .song-manage-row label {display:flex;align-items:center;gap:.5rem;flex:1 1 12rem;min-width:0;overflow-wrap:anywhere;}
 .song-manage-row button {font-size:.85rem;min-height:2.4rem;}
 @media(max-width:600px){#tab-sheet {grid-template-columns:1fr;}.tab-system .tab-cell{font-size:.85rem;}.tab-system .tab-string{font-size:.65rem;}}
+
+.tab-system .tab-ring-label {font-size:.72rem;text-align:left;color:var(--muted);min-height:1rem;line-height:1.2;font-style:italic;}

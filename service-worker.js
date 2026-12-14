@@ -1,11 +1,11 @@
-const cacheName = "guitar-chord-trainer-shell-v27";
+const cacheName = "guitar-chord-trainer-shell-v28";
 const guitarDirectory = "./assets/guitar/";
 const fretsByString = { e2: "013", a2: "023", d3: "01234", g3: "01234", b3: "0123", e4: "01234" };
 const guitarFiles = Object.entries(fretsByString).flatMap(([string, frets]) =>
   [...frets].flatMap((fret) => ["d", "u"].map((stroke) => `meta-steel/${string}-${fret}-${stroke}.wav`)));
 guitarFiles.push("muted-1.wav", "muted-2.wav");
 const files = [
-  "./index.html", "./styles.css?v=27", "./app.mjs?v=27", "./music.mjs",
+  "./index.html", "./styles.css?v=28", "./app.mjs?v=28", "./music.mjs",
   ...guitarFiles.map((name) => guitarDirectory + name),
   "./voicings.mjs", "./practice-chords.mjs", "./backup.mjs", "./exercises.mjs", "./pattern-library.mjs", "./music-time.mjs", "./music-document.mjs", "./transport.mjs", "./tab-format.mjs", "./tab-library.mjs", "./tab-trainer.mjs", "./performance.mjs",
   "./capture.mjs", "./tuner.mjs", "./songs.mjs", "./song-format.mjs", "./assets/songs/dream-a-little-dream.txt", "./assets/songs/let-it-be.txt", "./assets/songs/blowin-in-the-wind.txt", "./assets/songs/stand-by-me.txt", "./rhythm.mjs", "./rhythm-ui.mjs", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png",

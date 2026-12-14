@@ -160,11 +160,16 @@ function addChordAttacks(doc, track, chord, events, groups) {
   }
 }
 
-function collectAttacks(doc) {
+function collectAttacks(doc, { letRing = true, damping = false } = {}) {
   const groups = new Map();
   for (const track of doc.tracks) {
     const ringing = new Map();
     const events = [...track.events].sort((a, b) => a.tick - b.tick);
+    const boundaries = [...new Set([0, ...doc.sections.map(s=>s.tick), ...events.filter(e=>e.type === 'chord').map(e=>e.tick)])].sort((a,b)=>a-b);
+    function ringEnd(event){
+      const limit = damping ? boundaries.find(t=>t>event.tick) ?? doc.end : doc.end;
+      return letRing && event.letRing ? Math.min(doc.end, Math.max(event.tick+event.duration,limit)) : event.tick+event.duration;
+    }
     for (const event of events) {
       if (event.type === "chord") {
         addChordAttacks(doc, track, event, events, groups);
@@ -179,12 +184,12 @@ function collectAttacks(doc) {
       }
       const prior = ringing.get(event.string);
       if (event.tie && prior) {
-        prior.end = event.letRing ? doc.end : event.tick + event.duration;
+        prior.end = ringEnd(event);
         continue;
       }
       if (prior) prior.end = Math.min(prior.end, event.tick);
       const note = { ...event, track: track.id, instrument: track.instrument,
-        pitch: notePitch(track, event), end: event.letRing ? doc.end : event.tick + event.duration };
+        pitch: notePitch(track, event), end: ringEnd(event) };
       ringing.set(event.string, note);
       group.push(note);
     }
@@ -193,13 +198,13 @@ function collectAttacks(doc) {
 }
 
 export class DocumentTimeline {
-  constructor(doc, from = 0, to = doc.end, loop = false, countIn = false) {
+  constructor(doc, from = 0, to = doc.end, loop = false, countIn = false, options = {}) {
     if (!validTick(from) || !validTick(to) || from >= to || to > doc.end) throw new Error("Choose a valid playback range.");
     Object.assign(this, { doc, from, to, loop });
     const cycles = loop === true ? Infinity : Number.isInteger(loop) && loop > 0 ? loop : 1;
     this.limit = (to - from) * cycles;
     this.bars = barMap(doc.end, doc.meters);
-    this.attacks = collectAttacks(doc);
+    this.attacks = collectAttacks(doc, options);
     this.tempo = new TempoMap(doc.tempos);
     this.initialBpm = doc.tempos[0].bpm;
     this.countBpm = this.tempo.points.findLast(point => point.tick <= from).bpm;

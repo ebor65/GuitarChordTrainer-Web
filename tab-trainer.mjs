@@ -97,7 +97,7 @@ export function createTabTrainer(panel) {
   const bpm = get("bpm");
   const soundLabel = element("label", "Guitar sound");
   const soundMode = element("select");
-  soundMode.replaceChildren(new Option("Natural / samples", "natural"), new Option("Synth / offline fallback", "synth"));
+  soundMode.replaceChildren(new Option("Natural Guitar", "natural"), new Option("Synth Guitar", "synth"));
   try { soundMode.value = localStorage.getItem("gct-tab-guitar-sound") === "synth" ? "synth" : "natural"; } catch {}
   soundLabel.append(soundMode);
   const bassLabel = element("label", "Bass sound");
@@ -113,7 +113,22 @@ export function createTabTrainer(panel) {
     transport.stop();
     try { localStorage.setItem("gct-tab-bass-sound",bassMode.value); } catch {}
   };
-  bpm.closest("label").after(soundLabel,bassLabel);
+  const ringLabel=element("label","Let Ring ");
+  const ring=element("input");ring.type="checkbox";ring.checked=true;ringLabel.append(ring);
+  const dampLabel=element("label","Damp at chord/section ");
+  const damp=element("input");damp.type="checkbox";damp.checked=true;dampLabel.append(damp);
+  const sustainLabel=element("label","Sustain ");
+  const sustain=element("select");
+  sustain.replaceChildren(new Option("Short","0.65"),new Option("Normal","1"),new Option("Long","1.5"));
+  sustain.value="1";sustainLabel.append(sustain);
+  const audioSettings=[["gct-tab-let-ring",ring],["gct-tab-damping",damp],["gct-tab-sustain",sustain]];
+  for(const [key,input] of audioSettings){
+    try{const saved=localStorage.getItem(key);if(saved!==null){if(input.type==="checkbox")input.checked=saved==="true";else if(["0.65","1","1.5"].includes(saved))input.value=saved;}}catch{}
+    input.onchange=()=>{transport.stop();try{localStorage.setItem(key,input.type==="checkbox"?String(input.checked):input.value);}catch{}};
+  }
+  const ringOptions=()=>({letRing:ring.checked,damping:damp.checked});
+  const audioOptions=()=>({sustain:Number(sustain.value)});
+  bpm.closest("label").after(soundLabel,bassLabel,ringLabel,dampLabel,sustainLabel);
   soundMode.onchange = () => {
     transport.stop();
     try { localStorage.setItem("gct-tab-guitar-sound",soundMode.value); } catch {}
@@ -247,7 +262,7 @@ export function createTabTrainer(panel) {
     get("title").textContent = doc.meta.title;
     get("notes").textContent = doc.meta.notes ?? "";
     get("notes").hidden = !doc.meta.notes;
-    get("summary").textContent = [doc.meta.artist, doc.meta.key ? "Key " + doc.meta.key : "", doc.meters[0].meter,
+    get("summary").textContent = [doc.meta.artist, doc.meta.key ? "Key " + doc.meta.key : "", doc.meters[0].meter, ...[...new Set(doc.tracks.filter(t=>t.instrument==="guitar"&&t.capo).map(t=>"Capo "+t.capo))],
       doc.tempos[0].bpm + " quarter-note BPM"].filter(Boolean).join(" · ");
     get("step-track").replaceChildren(new Option("All tracks", ""), ...doc.tracks.map(track => new Option(track.name, track.id)));
     get("note-track").replaceChildren(...doc.tracks.map(track => new Option(track.name, track.id)));
@@ -318,6 +333,7 @@ export function createTabTrainer(panel) {
     for (const track of tracks) {
       const trackLabel = element("strong", track.name || track.id, "tab-track-name");
       system.append(trackLabel);
+      if(track.events.some(e=>e.letRing&&e.tick>=bar.tick&&e.tick<bar.end)){const hint=element("span","Let ring","tab-ring-label");hint.style.gridColumn="1 / -1";system.append(hint);}
       const eventGroups = new Map(ordered.map(tick => [tick, []]));
       for (const event of track.events) eventGroups.get(event.tick)?.push(event);
       system.append(element("span"));
@@ -339,7 +355,7 @@ export function createTabTrainer(panel) {
         for (const tick of ordered) {
           const note = eventGroups.get(tick).find(event => event.type === "note" && event.string === index + 1);
           const sign = note?.tie ? "⌒" : note?.articulation ?
-            ({ "hammer-on": "h", "pull-off": "p", slide: "/", bend: "b", vibrato: "~" })[note.articulation.kind] : note?.letRing ? "̄" : "";
+            ({ "hammer-on": "h", "pull-off": "p", slide: "/", bend: "b", vibrato: "~" })[note.articulation.kind] : "";
           const value = element("span", "", "tab-cell");
           if (note) value.append(element("b", String(note.muted ? "×" : note.fret) + sign, "tab-fret"));
           if (note?.accent) value.classList.add("tab-accent");
@@ -488,7 +504,7 @@ export function createTabTrainer(panel) {
       const repeats = get("repeat-count").valueAsNumber;
       if (get("loop").checked && (!Number.isInteger(repeats) || repeats < 0 || repeats > 999)) throw new Error("Enter a repeat count from 0 to 999.");
       const loop = get("loop").checked && (repeats || true);
-      void transport.start(new DocumentTimeline(doc, from, to, loop, get("count").checked), bpm.valueAsNumber, { mix: mixer(), synthesized: soundMode.value === "synth", bassSound: bassMode.value });
+      void transport.start(new DocumentTimeline(doc, from, to, loop, get("count").checked, ringOptions()), bpm.valueAsNumber, { mix: mixer(), synthesized: soundMode.value === "synth", bassSound: bassMode.value, ...audioOptions() });
     } catch (error) { announce(error.message); }
   }
 
@@ -507,14 +523,14 @@ export function createTabTrainer(panel) {
     selectedStep = cursor = selected;
     renderCursor();
     if (preview || get("step-audio").checked) {
-      const line = new DocumentTimeline(doc, selected, Math.min(doc.end, selected + ticksPerQuarter));
+      const line = new DocumentTimeline(doc, selected, Math.min(doc.end, selected + ticksPerQuarter),false,false,ringOptions());
       const basePulse = line.pulse.bind(line);
       line.pulse = (index, time) => {
         const frame = basePulse(index, time);
         if (frame && track) frame.notes = frame.notes.filter(note => note.track === track);
         return frame;
       };
-      void transport.start(line, bpm.valueAsNumber || doc.tempos[0].bpm, { mix: { ...mixer(), click: false }, synthesized: soundMode.value === "synth", bassSound: bassMode.value, preview: true });
+      void transport.start(line, bpm.valueAsNumber || doc.tempos[0].bpm, { mix: { ...mixer(), click: false }, synthesized: soundMode.value === "synth", bassSound: bassMode.value, ...audioOptions(), preview: true });
     }
   }
 

@@ -13,7 +13,7 @@ const collections = {
     if (!Array.isArray(run?.pair) || typeof run.date !== "string") throw new Error("Invalid practice run.");
   }],
 };
-const keys = [...Object.keys(collections), "guitar-chord-trainer-song-v1", "guitar-chord-trainer-theme", "gct-wake", "gct-tab-guitar-sound", "gct-tab-bass-sound"];
+const keys = [...Object.keys(collections), "guitar-chord-trainer-song-v1", "guitar-chord-trainer-theme", "gct-wake", "gct-tab-guitar-sound", "gct-tab-bass-sound", "gct-tab-let-ring", "gct-tab-damping", "gct-tab-sustain"];
 
 export function backupData(storage = localStorage) {
   return { version: 1, data: Object.fromEntries(keys.flatMap(key => {
@@ -39,7 +39,11 @@ export function readBackup(source) {
       if(!allowed.includes(value))throw new Error("Invalid instrument sound.");
       continue;
     }
-    if (key === "gct-wake") {
+    if (key === "gct-tab-sustain") {
+      if (!["0.65","1","1.5"].includes(value)) throw new Error("Invalid sustain.");
+      continue;
+    }
+    if (["gct-wake","gct-tab-let-ring","gct-tab-damping"].includes(key)) {
       if (!["true", "false"].includes(value)) throw new Error("Invalid screen setting.");
       continue;
     }
