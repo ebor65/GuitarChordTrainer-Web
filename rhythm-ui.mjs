@@ -237,7 +237,7 @@ export function createRhythmPanel(container, options) {
     if (transport.timeline) return;
     try {
       const { song, from, to, loop } = options.read(settings(), false);
-      if (!validBpm(bpm.valueAsNumber)) throw new Error("Choose a practice tempo between 40 and 150 BPM.");
+      if (!validBpm(bpm.valueAsNumber)) throw new Error("Choose a practice tempo between 40 and 240 BPM.");
       options.render?.(song);
       options.beforeStart?.();
       demoPlayback = isDemo;

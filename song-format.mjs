@@ -63,7 +63,7 @@ function readSetup(lines, fallback) {
   const grid = meterGrid(meter, kind);
   const bpmField = values.get("bpm");
   const bpm = bpmField ? (/^\d+$/.test(bpmField.value) ? Number(bpmField.value) : NaN) : fallback.tempo ?? defaults.tempo;
-  if (!validBpm(bpm)) throw errorAt(bpmField?.line ?? 1, "Choose a saved song tempo between 40 and 150 BPM.");
+  if (!validBpm(bpm)) throw errorAt(bpmField?.line ?? 1, "Choose a saved song tempo between 40 and 240 BPM.");
   const patterns = [];
   for (const [name, field] of named) {
     try { patterns.push({ name, value: readChartPattern(field.value) }); }

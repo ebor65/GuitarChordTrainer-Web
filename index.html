@@ -9,8 +9,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=28">
-  <script type="module" src="./app.mjs?v=28"></script>
+  <link rel="stylesheet" href="./styles.css?v=29">
+  <script type="module" src="./app.mjs?v=29"></script>
 </head>
 <body>
   <header class="masthead">
@@ -200,7 +200,7 @@
             <legend>Timing settings</legend>
             <div class="song-timing-fields">
               <label>Meter <input type="text" id="song-timing-meter"></label>
-              <label>Saved BPM <input type="number" min="40" max="150" id="song-timing-bpm"></label>
+              <label>Saved BPM <input type="number" min="40" max="240" id="song-timing-bpm"></label>
               <label>Subdivision <select id="song-timing-division"></select></label>
               <label>Default chord beats <input type="text" id="song-timing-beats" placeholder="One bar"></label>
               <label>Default pattern <select id="song-timing-pattern"></select></label>
@@ -379,7 +379,7 @@ Pattern Mode: Restart On Chord
           <p>Open the app online once so it can cache the practice screens and sample sounds. If the installed app looks stale, open it online and use Update available when prompted.</p>
         </details>
         <details>
-          <summary>Backup and restore · v28</summary>
+          <summary>Backup and restore · v29</summary>
           <p id="backup-last" class="message"></p>
           <p class="message">Save a dated backup to your cloud drive after changing your library. Import song files in Songs for individual charts or exported song collections.</p>
           <div class="rhythm-options">
@@ -445,7 +445,7 @@ Pattern Mode: Restart On Chord
   <template id="rhythm-controls">
     <div class="rhythm-toolbar">
       <div class="rhythm-tempo">
-        <label>Practice BPM <input data-rhythm="bpm" type="number" min="40" max="150" inputmode="numeric"></label>
+        <label>Practice BPM <input data-rhythm="bpm" type="number" min="40" max="240" inputmode="numeric"></label>
         <button type="button" data-rhythm="slower" aria-label="Decrease practice tempo by 5 BPM">−5</button>
         <button type="button" data-rhythm="faster" aria-label="Increase practice tempo by 5 BPM">+5</button>
         <button type="button" data-rhythm="tap">Tap tempo</button>
